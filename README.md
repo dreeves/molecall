@@ -7,3 +7,11 @@ CHANGELOG
 2025.06.24 Put it on GitHub
 2018.10.20 Registered the domain molecall.com
 2016.10.22 Original version on Glitch? Maybe not this early, not sure.
+
+
+Next:
+
+Add in bright red to the bottom right corner of the image:
+"Disclosure: This image (but none of the surrounding words) is AI slop"
+
+Blink the cursor 3 times on page load.

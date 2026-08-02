@@ -31,6 +31,7 @@ const joinform  = document.getElementById('joinform')
 const startbtn  = document.getElementById('startbtn')
 const starthdr  = document.getElementById('starthdr')
 const revealbtn = document.getElementById('revealbtn')
+const forcelink = document.getElementById('forcereveal')
 
 if (localStorage.getItem('molecall-device') === null) {
   localStorage.setItem('molecall-device', crypto.randomUUID())
@@ -41,6 +42,28 @@ const DEVICE = localStorage.getItem('molecall-device')
 // ready-side label lives in the HTML; armed tracks which side we're on.
 const REVEALLABEL = revealbtn.textContent
 let armed = false
+
+// The decode ceremony: at each act boundary within a page view (the deal
+// lands; the reveal completes), the fresh secrets resolve left-to-right
+// out of glyph noise, Sneakers-style. Reduced-motion folks get the text
+// instantly instead; the ceremony is decoration, the text is the content.
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
+const GLYPHS = '#$%&@!?/\\<>[]{}=+*^~ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+
+// Resolve el's (already-set) text out of glyph noise over ~1.1s -- well
+// inside one poll cycle, so the next redraw can't catch it mid-scramble
+function decode(el) {
+  if (CALM) { return }
+  const text = el.textContent
+  const t0 = performance.now()
+  ;(function frame() {
+    const k = Math.ceil((performance.now() - t0) / 1100 * text.length)
+    el.textContent = text.slice(0, k) + [...text.slice(k)].map(c =>
+      c === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)])
+      .join('')
+    if (k < text.length) { requestAnimationFrame(frame) }
+  })()
+}
 
 // the name survives refreshes: prefilled from the last successful join
 joinform.elements['name'].value =
@@ -60,7 +83,7 @@ async function postjson(path, obj) {
     body: JSON.stringify(obj),
   })
   if (!resp.ok) {
-    alert("Race condition. Exciting! You shouldn't normally see this but you clicked JOIN a split second too late and the game had already started without you. Womp womp.")
+    alert("Race condition. Exciting! You shouldn't normally see this but maybe you clicked JOIN a split second too late and the game had already started without you? Womp womp. Or two people just tried to remove the same player at the same time. If neither of those apply, please tell dreev.")
     throw new Error(`${path} -> HTTP ${resp.status}`)
   }
 }
@@ -100,6 +123,9 @@ function lobbyrow(p, row, state) {
 // moment the server expires this device's look at any finale
 let fresh = '1'
 
+// which act of the game this page view last saw, for the decode ceremony
+let lastact = ''
+
 // Redraw everything from the server's state -- the one render path, run on
 // load, after every gesture, and on a poll so the lobby grows live
 async function sync() {
@@ -112,11 +138,21 @@ async function sync() {
   lobbyEl.replaceChildren(
     ...state.lobby.map((p, i) => lobbyrow(p, i+1, state)))
   // an unjoined visitor gets exactly one of: the join form (world still
-  // forming) or the sorry-you-missed-it notice (game already dealt)
+  // forming) or the sorry-you-missed-it notice, which takes over the
+  // status card's slot (a bystander has no readout, their status IS the
+  // bad news)
+  const lockedout = mine === null && state.g > 0
   joinform.hidden   = mine !== null || state.g > 0
-  missed.hidden     = mine !== null || state.g === 0
+  missed.hidden     = !lockedout
+  rolebox.hidden    = lockedout
   // once dealt, the lobby IS the deal, so joined + live means you're in it
   revealbtn.hidden  = !(live && mine !== null)
+  // the force-reveal link is hot for ANYONE whenever a game is live --
+  // it's the break-glass for a table whose players wandered off, so the
+  // people left in the room (not dealt in, by definition, in the worst
+  // case) must be able to pull it. It's woven into the instructions
+  // prose, so outside live games it grays inert rather than hiding.
+  forcelink.classList.toggle('moot', !live)
   starthdr.hidden   = !startable
   startbtn.hidden   = !startable
   startbtn.disabled = false // clears the transient double-tap guard
@@ -136,10 +172,21 @@ async function sync() {
     ? { i: '—', n: '—', g: '—', loc: '—', role: '—' }
     : role
   rolebox.innerHTML = `
-    <strong>player</strong>: ${r.i} of ${r.n} (game ${r.g})<br>
-    <strong>location</strong>: ${r.loc}<br>
-    <strong>role</strong>: ${r.role}
+    <strong>player</strong>: <span class="v">${r.i} of ${r.n} (game ${r.g})</span><br>
+    <strong>location</strong>: <span class="v">${r.loc}</span><br>
+    <strong>role</strong>: <span class="v">${r.role}</span>
   `
+  // the decode ceremony fires when this page view crosses an act boundary
+  // and there are secrets to resolve: the readout values and, at the
+  // finale, every row's role
+  const act = `${state.g}:${state.revealed}`
+  if (act !== lastact && role !== null) {
+    for (const el of [...rolebox.querySelectorAll('.v'),
+                      ...lobbyEl.querySelectorAll('.status')]) {
+      decode(el)
+    }
+  }
+  lastact = act
   dashboard.style.display = 'block' // unhide dashboard after fetching state
 }
 
@@ -160,7 +207,7 @@ joinform.onsubmit = async function(e) {
 
 // the break-glass link in the instructions: end the game now, exposing
 // everyone's roles, the wanderer's included
-document.getElementById('forcereveal').onclick = async (e) => {
+forcelink.onclick = async (e) => {
   e.preventDefault() // it's a link, but its job is a POST
   if (!confirm('This kills the current game. Are you sure?')) { return }
   await postjson('/forcereveal', { device: DEVICE })

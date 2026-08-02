@@ -460,21 +460,25 @@ async function main() {
   }
 
   // --------------------------------------------------------------------------
-  // Qual 18: Force-reveal is for dealt-in players only, and only mid-game.
-  // Replicata: force-reveal before any deal; from a drive-by; then
-  // legitimately, by a player who hasn't even pressed role-reveal themself;
-  // then once more after the reveal.
-  // Expectata: 500, 500, then 200 -- premature force-reveal is allowed and
-  // simply ruins the game, as the instructions warn -- then 500.
+  // Qual 18: Force-reveal is for ANYONE -- that's the whole point -- but
+  // only while there's a live game. The wanderer scenario includes
+  // everyone wandering off, and the people left in the room are then, by
+  // definition, not dealt in; they must still be able to clear the table.
+  // Replicata: force-reveal before any deal; then mid-game from a device
+  // that never joined anything; then once more after the reveal.
+  // Expectata: 500 (nothing to force); 200 (the rescue, from a pure
+  // bystander -- premature and game-ruining is allowed, as the
+  // instructions warn); 500 (already revealed). The bystander who pulled
+  // the lever isn't owed a finale: they weren't dealt in.
   {
     boot()
     await crew(['R1', 'r1'], ['R2', 'r2'])
     assert.equal((await force('r1')).status, 500) // no deal yet
     await start('r1')
-    assert.equal((await force('driveby')).status, 500)
-    assert.equal((await force('r2')).status, 200) // nobody had pressed; spoiled
+    assert.equal((await force('bystander')).status, 200)
     assert.equal((await state('r1')).body.revealed, true)
     assert.equal((await force('r1')).status, 500) // already revealed
+    assert.deepEqual((await state('bystander')).body, VIRGIN)
   }
 
   // --------------------------------------------------------------------------
@@ -536,8 +540,9 @@ async function main() {
   // Replicata: drive one world FRESH -> LIVE -> SPENT, trying everything
   // at each stop.
   // Expectata: FRESH allows join/remove/start and refuses the reveal
-  // family; LIVE allows only the reveal family; SPENT refuses everything
-  // except the join that begins the next world.
+  // family; LIVE allows only the reveal family for players -- and
+  // force-reveal for anyone at all; SPENT refuses everything except the
+  // join that begins the next world.
   {
     boot()
     // FRESH: join/remove/start legal, reveal family not
@@ -557,7 +562,8 @@ async function main() {
     assert.equal((await reveal('a')).status, 200)
     assert.equal((await unreveal('a')).status, 200)
     await reveal('a')
-    await reveal('b')
+    // ...and the break-glass lever is anyone's to pull
+    assert.equal((await force('outsider')).status, 200)
     // SPENT: everything refused except the world-resetting join
     assert.equal((await remove(1)).status, 500)
     assert.equal((await start('a')).status, 500)
@@ -566,6 +572,53 @@ async function main() {
     assert.equal((await force('a')).status, 500)
     assert.equal((await join('D', 'd')).status, 200)
     assert.deepEqual(names((await state('d')).body), ['D'])
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 21: Force-reveal on a one-player game. (The reported bug: the
+  // "race condition" popup after a solo force-reveal. This qual proves the
+  // server side is clean -- solo force works, and only a SECOND force, on
+  // the already-revealed finale, 500s. The real culprit was the client's
+  // force-reveal link being the one always-clickable control on the page:
+  // any click in an illegal state fed the catch-all alert. It now grays
+  // inert except mid-game.)
+  // Replicata: solo join, start, force-reveal without ever pressing
+  // role-reveal; then force again on the finale.
+  // Expectata: 200; revealed; the solo mole's finale names a real
+  // location; the second force 500s.
+  {
+    boot()
+    await crew(['Danny', 'alice'])
+    await start('alice')
+    assert.equal((await force('alice')).status, 200)
+    const fin = (await state('alice')).body
+    assert.equal(fin.revealed, true)
+    assert.equal(fin.lobby[0].mole, true)
+    assert.ok(ll.lh.some(h => h.location === fin.role.loc))
+    assert.equal((await force('alice')).status, 500) // the popup's trigger
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 22: The lockout that makes force-reveal public: a solo player
+  // starts a game and wanders off forever. Everyone else arrives to "Game
+  // in progress and you missed it!" -- can't join, can't reveal -- and
+  // without a public break-glass the table is bricked for eternity (the
+  // polling even keeps the server awake).
+  // Replicata: alice starts a solo game and vanishes; bob arrives, can't
+  // join, force-reveals, then joins and deals his own game.
+  // Expectata: bob's join 500s while alice's game lives; his force 200s;
+  // his join then reopens the world (the spent game evaporates) and his
+  // own game deals normally.
+  {
+    boot()
+    await crew(['Danny', 'alice'])
+    await start('alice')
+    assert.equal((await join('Bee', 'bob')).status, 500) // locked out...
+    assert.equal((await force('bob')).status, 200)       // ...break glass
+    assert.equal((await join('Bee', 'bob')).status, 200) // world reopens
+    await start('bob')
+    assert.equal((await state('bob')).body.role.n, 1)
+    assert.deepEqual(names((await state('bob')).body), ['Bee'])
   }
 
   for (const srv of servers) { srv.close() }

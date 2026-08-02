@@ -194,18 +194,21 @@ app.post('/unreveal', (req, resp) => {
   resp.json(null)
 })
 
-// POST from a dealt-in device to end the game NOW: every outstanding press
-// counts as pressed, so the finale goes out with everyone's role exposed,
-// the wanderer's included. The break-glass move for when someone wanders
-// off mid-ceremony -- and a spoiler if pressed prematurely (the
-// instructions say as much).
+// POST from ANY device to end the game NOW: every outstanding press counts
+// as pressed, so the finale goes out with everyone's role exposed, the
+// wanderer's included. The break-glass move for when someone -- or
+// everyone -- wanders off mid-game: whoever remains in the room, dealt in
+// or not, must be able to clear the table, else one wanderer bricks the
+// world for eternity. A spoiler if pressed prematurely (the instructions
+// say as much); the confirm dialog and the honor system are the only
+// guards, same as everything else here.
 app.post('/forcereveal', (req, resp) => {
   const device = req.body.device
   checkdevice(device)
-  assert(seatof(device) !== null, 'only dealt-in devices can force-reveal')
+  assert(gam > 0, 'no game to force-reveal')
   assert(!revealed(), 'already revealed')
   readyset = new Set(dealt.map(p => seatof(p.device)))
-  console.log(`game ${gam}: FORCE-REVEAL by seat ${seatof(device)}`)
+  console.log(`game ${gam}: FORCE-REVEAL`)
   resp.json(null)
 })
 
