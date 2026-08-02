@@ -1,14 +1,16 @@
 {
   "name": "molecall",
-  "version": "2025.06.25-e",
+  "version": "2026.08.01-b",
   "description": "Role-playing game based on Spyfall",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "quals": "node quals/server-quals.js",
+    "sourcery": "python3 ../sourcery/sourcery.py . pub/sourcery.html"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "body-parser": "^2.2.0"
+    "express": "^5.1.0"
   },
   "engines": {
     "node": "24"

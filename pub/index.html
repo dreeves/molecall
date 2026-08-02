@@ -10,6 +10,8 @@
 <meta charset="utf-8"/>
 <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="theme-color" content="#050705"/>
+<link rel="preload" href="/vt323.woff2" as="font" type="font/woff2" crossorigin/>
 
 <!-- Open Graph / link preview -->
 <meta property="og:type" content="website">
@@ -46,25 +48,24 @@
 <h1>MoleCall</h1>
 
 <div id="dashboard" style="display:none">
-<form id="npform" autocomplete="off">
-<input name="players" type="text" maxlength="5" 
-       placeholder="number of players" 
-       aria-labelledby="submit-players">
-<button class="button" type="submit" 
-        id="submit-players">Start The Game</button>
+<div id="lobby"></div>
+<p id="missed">Game in progress and you missed it!</p>
+<form id="joinform" autocomplete="off">
+<input name="name" type="text" maxlength="40"
+       placeholder="your name"
+       aria-labelledby="submit-join">
+<button class="button" type="submit"
+        id="submit-join">Join</button>
 </form>
-</div>
-
-<hr>
-      
-<h3>
-Don't click this during the game:
+<div id="rolebox"></div>
+<button class="button" type="button"
+        id="revealbtn">role-reveal!</button>
+<h3 id="starthdr">
+Don't click till everyone's joined:
 </h3>
-<input class="button" style="height:200px"
-       type="button" value="Refresh Page" 
-       onclick="window.location.reload()">
-
-<br>&nbsp;<br>
+<button class="button" type="button"
+        id="startbtn">Start The Game</button>
+</div>
 
 <hr>
 
@@ -73,7 +74,8 @@ Instructions
 </h3>
 
 <p>
-As soon as the number of players is entered, the next <i>that-many</i> people to refresh this page will be told a location and their role at that location.
+Type your name and join the game.
+Everyone who clicks "start game" is told the location and their role at that location.
 </p>
 <p>
 Except the mole. 
@@ -87,9 +89,13 @@ You make your accusation by pointing at someone and when all fingers are pointed
 The mole then has their last chance to guess the location.
 </p>
 <p>
+(You can start a new game after everyone clicks the button to publicly reveal their role.
+In case someone wanders off, you can do a <a href="#" id="forcereveal">force-reveal</a> but of course that ruins the game if you click that prematurely.)
+</p>
+<p>
 Gameplay summary:
 <ol>
-<li>Call out like "I'm player 2 of 4 in game 1" to confirm everyone has their roles</li>
+<li>Add yourself to a game and make sure everyone who's playing is listed</li>
 <li>Poker faces when learning your role!</li>
 <li>Grill everyone on what they know, act out the scene at the location</li>
 <li>Do lots of finger-pointing and get everyone to agree to make accusations</li>
@@ -145,8 +151,11 @@ if everyone else is playing that strategy then deviating just means you help the
 -->
 
 <footer>
-Made by the Soule-Reeves family based on the game Spyfall
-(v2026.08.01-a)
+Made by the Soule-Reeves family based on the game Spyfall.
+Originally made around 2016-2018, with updates through 2026.<br>
+<a href="/sourcery.html">sourcery</a>
+<span class="sep">·</span>
+version 2026.08.01-c
 </footer>
 
 </body>

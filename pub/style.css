@@ -1,15 +1,119 @@
+/* MoleCall terminal theme: 1980s Apple ][ green-phosphor CRT. One font
+   (VT323, self-hosted, OFL license), black glass, glowing green ink, faint
+   scanlines. Amber -- the other monitor color of the era -- is reserved for
+   exactly one thing: marking YOU (the gold star). */
+
+@font-face {
+  font-family: 'VT323';
+  src: url('/vt323.woff2') format('woff2');
+  font-display: swap;
+}
+
+:root {
+  --phos:  #33ff33;  /* P1 phosphor green: primary ink */
+  --dim:   #1db51d;  /* secondary green: labels, chrome */
+  --dark:  #0e5c0e;  /* tertiary green: borders, disabled, moot */
+  --bg:    #050705;  /* not-quite-black CRT glass */
+  --paper: #b8f7b8;  /* body-text green, easier on the eyes at length */
+  --amber: #ffb000;  /* the you-star */
+  --alarm: #ff5533;  /* destructive hover (the x) */
+  --glow:  0 0 6px rgba(51, 255, 51, 0.4);
+}
+
 * {
   box-sizing: border-box;
 }
 
-body {
-  font-family: "Benton Sans", "Helvetica Neue", helvetica, arial, sans-serif;
-  margin: 2em;
+/* phase-based UI: sections the current phase doesn't offer are gone, and
+   this must beat the display rules below */
+[hidden] {
+  display: none !important;
 }
 
+html {
+  color-scheme: dark;
+  background: #000;
+}
+
+body {
+  font-family: 'VT323', ui-monospace, 'Courier New', monospace;
+  font-variant-ligatures: none; /* no fi/ff squishing on a 1980s terminal */
+  font-size: clamp(19px, 2.4vw, 23px);
+  line-height: 1.4;
+  color: var(--phos);
+  text-shadow: var(--glow);
+  background:
+    radial-gradient(ellipse at 50% 40%, #0a120a 0%, var(--bg) 70%, #020302 100%);
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  min-height: 100vh;
+}
+
+/* the scanlines: a fixed overlay of 1px shadow every 3px */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  background:
+    repeating-linear-gradient(0deg,
+      rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+}
+
+/* the CRT warms up once per visit */
+@media (prefers-reduced-motion: no-preference) {
+  body { animation: crt-on 0.5s ease-out; }
+  @keyframes crt-on {
+    from { filter: brightness(2.4); }
+  }
+  /* the cursor blinks only when the whole table is waiting on YOU to press
+     role-reveal (see client.js) */
+  .waiting h1::after { animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+}
+
+::selection {
+  background: var(--phos);
+  color: #000;
+  text-shadow: none;
+}
+
+/* the Applesoft prompt, and the cursor forever awaiting input */
 h1 {
-  font-style: italic;
-  color: blue;
+  font-size: clamp(2.6rem, 10vw, 4rem);
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  margin: 0.5em 0 0.4em;
+  text-shadow: 0 0 10px rgba(51, 255, 51, 0.55);
+}
+h1::before {
+  content: ']';
+  color: var(--dim);
+  margin-right: 0.18em;
+}
+h1::after {
+  content: '\2588'; /* the block cursor */
+  margin-left: 0.15em;
+}
+
+/* section headers in inverse video, like an Apple ][ menu bar */
+h3 {
+  display: inline-block;
+  font-size: 1.25em;
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: var(--phos);
+  color: #000;
+  text-shadow: none;
+  padding: 0 0.5em;
+  margin: 1.4em 0 0.6em;
 }
 
 .bold {
@@ -17,52 +121,202 @@ h1 {
 }
 
 p {
-  max-width: 600px;
+  max-width: 60ch;
+  color: var(--paper);
+  text-shadow: 0 0 4px rgba(184, 247, 184, 0.25);
+}
+
+hr {
+  border: none;
+  border-top: 2px dashed var(--dark);
+  margin: 1.6em 0;
+}
+
+a {
+  color: var(--phos);
+}
+
+a:hover {
+  background: var(--phos);
+  color: #000;
+  text-shadow: none;
 }
 
 form {
   margin-bottom: 25px;
   padding: 15px;
-  background-color: cyan;
+  border: 2px solid var(--dim);
   display: inline-block;
   width: 100%;
   max-width: 340px;
-  border-radius: 3px;
 }
 
 input {
   display: block;
   margin-bottom: 10px;
-  padding: 5px;
+  padding: 8px;
   width: 100%;
-  border: 1px solid lightgrey;
-  border-radius: 3px;
-  font-size: 16px;
+  font: inherit;
+  color: var(--phos);
+  text-shadow: inherit;
+  caret-color: var(--phos);
+  background: rgba(0, 0, 0, 0.5);
+  border: 2px solid var(--dim);
+  border-radius: 0;
 }
 
-.button, button { 
-  font-size: 16px; 
-  border-radius: 3px;
-  background-color: lightgrey;
-  border: 1px solid grey;
-  box-shadow: 2px 2px teal;
+input::placeholder {
+  color: var(--dark);
+  text-shadow: none;
+}
+
+input:focus {
+  outline: none;
+  border-color: var(--phos);
+  box-shadow: 0 0 10px rgba(51, 255, 51, 0.35);
+}
+
+.button, button {
+  font: inherit;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--phos);
+  text-shadow: inherit;
+  background: transparent;
+  border: 2px solid var(--phos);
+  border-radius: 0;
+  padding: 10px 14px;
   cursor: pointer;
+  transition: background 0.08s, color 0.08s, box-shadow 0.08s;
 }
 
-.button:hover, button:hover {
-  background-color: yellow;
+form button, #startbtn, #revealbtn {
+  display: block;
+  width: 100%;
+}
+
+#startbtn, #revealbtn {
+  max-width: 340px;
+}
+
+#revealbtn {
+  margin-bottom: 25px;
+}
+
+/* inverse video on hover/focus, like a selected menu item */
+.button:hover, button:hover, .button:focus-visible, button:focus-visible {
+  background: var(--phos);
+  color: #000;
+  text-shadow: none;
+  box-shadow: 0 0 16px rgba(51, 255, 51, 0.5);
 }
 
 .button:active, button:active {
+  transform: translateY(1px);
+}
+
+.button:disabled, button:disabled,
+.button:disabled:hover, button:disabled:hover {
+  color: var(--dark);
+  border-color: var(--dark);
+  background: transparent;
+  text-shadow: none;
   box-shadow: none;
+  cursor: default;
 }
 
 li {
   margin-bottom: 5px;
+  color: var(--paper);
+  text-shadow: 0 0 4px rgba(184, 247, 184, 0.25);
+}
+
+li::marker {
+  color: var(--dim);
+}
+
+#lobby div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.15em;
+  line-height: 1.15; /* wrapped names/roles sit tight, unlike body prose */
+  min-height: 44px;
+  border-bottom: 1px solid rgba(51, 255, 51, 0.15);
+}
+
+/* the is-you star: an indicator, not a control -- dim green on everyone
+   else's row, amber on yours */
+.tu {
+  font-size: 26px;
+  color: var(--dark);
+  text-shadow: none;
+}
+
+.tu.selected {
+  color: var(--amber);
+  text-shadow: 0 0 8px rgba(255, 176, 0, 0.7);
+}
+
+/* the status region: "ready to reveal" during the ceremony, the role once
+   revealed */
+.status {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 0.85em;
+  text-align: right;
+  text-shadow: none;
+}
+
+/* the unmasked mole */
+#lobby div.mole, #lobby div.mole .status {
+  color: var(--amber);
+  text-shadow: 0 0 8px rgba(255, 176, 0, 0.5);
+}
+
+/* the per-row x for pruning the lobby (44px touch target); the background /
+   box-shadow / border resets fend off the global button styles above */
+.x {
+  border: none;
+  background: none;
+  box-shadow: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 24px;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.x:hover, .x:active, .x:focus-visible {
+  background: none;
+  box-shadow: none;
+  color: var(--alarm);
+  text-shadow: 0 0 8px rgba(255, 85, 51, 0.6);
+}
+
+/* the secret readout */
+#rolebox:not(:empty) {
+  border: 3px double var(--phos);
+  background: rgba(51, 255, 51, 0.06);
+  box-shadow: inset 0 0 18px rgba(51, 255, 51, 0.12), var(--glow);
+  padding: 12px 16px;
+  margin: 14px 0;
+  font-size: 1.15em;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  border: 2px solid var(--dark);
+  filter: grayscale(1) sepia(1) hue-rotate(55deg) saturate(2.6)
+          brightness(0.9) contrast(1.15);
 }
 
 footer {
   margin-top: 50px;
   padding-top: 25px;
-  border-top: 1px solid lightgrey;
+  border-top: 2px dashed var(--dark);
+  color: var(--dim);
+  text-shadow: none;
 }
