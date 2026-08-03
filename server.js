@@ -19,7 +19,11 @@
 // resets the world for real. There is no new-game gesture; you refresh and
 // rejoin. One deal per world, ever.
 
+// A CONTEXT is a tag for locations that only make sense to some players.
+// Each lobby row privately carries the boxes checked when it joined; a
+// location is eligible only when every one of its contexts has a claimant.
 const ll = require('./data/locations.js') // ll.lh is list of location hashes
+const CONTEXTS = new Set(ll.lh.flatMap(h => h.contexts ?? []))
 let lobby = []   // {name, device, rid} rows in join order
 let ridseq = 0   // rids are minted from this counter, never reused
 let gam = 0      // game number
@@ -135,8 +139,12 @@ app.get('/state', (req, resp) => {
 // POST your own name to take a row in the lobby. The name<->device binding
 // happens here and only here.
 app.post('/join', (req, resp) => {
-  const { name, device } = req.body
+  const { name, device, contexts } = req.body
   checkdevice(device)
+  assert(Array.isArray(contexts), 'badcontexts')
+  assert(contexts.every(c => typeof c === 'string' && CONTEXTS.has(c)),
+         'badcontexts')
+  assert(contexts.length === new Set(contexts).size, 'badcontexts')
   // A join after the reveal is the next cohort forming: the spent world is
   // discarded entirely -- no history survives a finale
   if (revealed()) { reset() }
@@ -148,7 +156,7 @@ app.post('/join', (req, resp) => {
   assert(!lobby.some(p => p.device === device), 'alreadyjoined')
   assert(lobby.length < 12, 'lobbyfull')
   ridseq += 1
-  lobby.push({ name, device, rid: ridseq })
+  lobby.push({ name, device, rid: ridseq, contexts })
   console.log(`lobby: ${name} joined (${lobby.length} present)`)
   resp.json(null)
 })
@@ -223,9 +231,12 @@ app.post('/start', (req, resp) => {
   dealt = lobby.slice() // rows are never mutated, so a shallow copy freezes them
   gam += 1 // the one and only deal of this world
   spy = Math.floor(Math.random() * dealt.length)+1 // pick the mole!
-  loc = ll.lh[Math.floor(Math.random() * ll.lh.length)] // random location
+  const contexts = new Set(dealt.flatMap(p => p.contexts))
+  const locations = ll.lh.filter(h =>
+    (h.contexts ?? []).every(c => contexts.has(c)))
+  loc = locations[Math.floor(Math.random() * locations.length)] // random location
   console.log('-'.repeat(80))
-  console.log(`NEW GAME ${gam} @ ${loc.location} of ${ll.lh.length} locations`)
+  console.log(`NEW GAME ${gam} @ ${loc.location} of ${locations.length} locations`)
   resp.json(null)
 })
 

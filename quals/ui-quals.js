@@ -227,6 +227,52 @@ async function main() {
                           urgent: 'infinite@0.35s' })
   }
 
+  // --------------------------------------------------------------------------
+  // Qual U7: The inline context checkboxes join the player, not the page.
+  // Replicata: inspect both TO-DO replacements, check only Beeminder, type a
+  // valid name, intercept the join POST, and submit the real form handler.
+  // Expectata: the controls are checkboxes with the database's exact context
+  // values; the payload includes the checked value and excludes the other.
+  {
+    const r = await evl(`(() => {
+      const boxes = [...document.querySelectorAll('input[name="contexts"]')]
+      boxes.find(x => x.value === 'beeminder').checked = true
+      document.querySelector('#namewrap input').value = 'Context Qual'
+      let body = null
+      const realfetch = window.fetch
+      window.fetch = (path, options) => {
+        if (path === '/join') {
+          body = JSON.parse(options.body)
+          return new Promise(() => {})
+        }
+        return realfetch(path, options)
+      }
+      document.getElementById('joinform').requestSubmit()
+      window.fetch = realfetch
+      return { types: boxes.map(x => x.type),
+               values: boxes.map(x => x.value).sort(), body }
+    })()`)
+    assert.deepEqual(r.types, ['checkbox', 'checkbox'])
+    assert.deepEqual(r.values, ['beeminder', 'soule-reeves'])
+    assert.deepEqual(r.body.contexts, ['beeminder'])
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual U8: A context checkbox never wraps away from the phrase it qualifies.
+  // Replicata: render at the page's normal narrow measure and inspect the
+  // phrase/control groups; Beeminder's box used to orphan onto the next line.
+  // Expectata: each checkbox is nested in one non-wrapping label.
+  {
+    const r = await evl(`[...document.querySelectorAll(
+      'input[name="contexts"]'
+    )].map(x => ({ parent: x.parentElement.tagName,
+                  wrap: getComputedStyle(x.parentElement).whiteSpace }))`)
+    assert.deepEqual(r, [
+      { parent: 'LABEL', wrap: 'nowrap' },
+      { parent: 'LABEL', wrap: 'nowrap' },
+    ])
+  }
+
   chrome.kill()
   srv.close()
   console.log('all ui quals green')

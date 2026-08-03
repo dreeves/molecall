@@ -35,6 +35,7 @@ const startbtn  = document.getElementById('startbtn')
 const starthdr  = document.getElementById('starthdr')
 const revealbtn = document.getElementById('revealbtn')
 const forcelink = document.getElementById('forcereveal')
+const contextFields = [...document.querySelectorAll('input[name="contexts"]')]
 
 if (localStorage.getItem('molecall-device') === null) {
   localStorage.setItem('molecall-device', crypto.randomUUID())
@@ -166,6 +167,7 @@ async function sync() {
   const mine  = state.you === null ? null : state.lobby[state.you-1]
   const live  = state.g > 0 && !state.revealed // a deal awaiting its reveal
   const startable = mine !== null && state.g === 0 // joined, no deal yet
+  const joinable = mine === null && state.g === 0
   lobbyEl.replaceChildren(
     ...state.lobby.map((p, i) => lobbyrow(p, i+1, state)))
   // an unjoined visitor gets exactly one of: the join form (world still
@@ -173,7 +175,8 @@ async function sync() {
   // status card's slot (a bystander has no readout, their status IS the
   // bad news)
   const lockedout = mine === null && state.g > 0
-  joinform.hidden   = mine !== null || state.g > 0
+  joinform.hidden   = !joinable
+  contextFields.forEach(field => { field.disabled = !joinable })
   missed.hidden     = !lockedout
   rolebox.hidden    = lockedout
   // once dealt, the lobby IS the deal, so joined + live means you're in it
@@ -237,7 +240,8 @@ joinform.onsubmit = async function(e) {
     return
   }
   joinbtn.disabled = true // instantly, so a double-tap can't double-join
-  await postjson('/join', { name, device: DEVICE })
+  const contexts = new FormData(joinform).getAll('contexts')
+  await postjson('/join', { name, device: DEVICE, contexts })
   localStorage.setItem('molecall-name', name)
   sync()
 }

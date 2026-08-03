@@ -192,6 +192,24 @@ input:focus {
   box-shadow: 0 0 10px rgba(51, 255, 51, 0.35);
 }
 
+input[type="checkbox"] {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.2em;
+  padding: 0;
+  vertical-align: -0.1em;
+  accent-color: var(--phos);
+}
+
+input[type="checkbox"]:disabled {
+  opacity: 0.35;
+}
+
+.contextcheck {
+  white-space: nowrap;
+}
+
 /* The name field's glyphs actually render in #namemirror behind the
    input (whose own text is transparent, caret excepted), so the
    characters past the 20 cap can burn red individually. The mirror

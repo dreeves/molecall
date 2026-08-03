@@ -44,4 +44,5 @@ nogame:          (r) => `ERROR750: You tried to force-reveal but there's no curr
 alreadyrevealed: (r) => `ERROR751: The roles are already revealed`,
 notjoined:       (r) => `ERROR752: You're trying to start a game you're not in?`,
 onedeal:         (r) => `ERROR753: The game has already started?`,
+badcontexts:     (r) => `ERROR754: Unknown context checkbox?`,
 }

@@ -56,7 +56,8 @@ const state   = (dev)       => get(`/state?device=${dev}`)
 // What the first sync after a page load sends (see client.js): the moment
 // a player's look at the finale expires
 const load    = (dev)       => get(`/state?device=${dev}&fresh=1`)
-const join    = (name, dev) => post('/join', { name, device: dev })
+const join    = (name, dev, contexts = []) =>
+  post('/join', { name, device: dev, contexts })
 const remove  = (rid)       => post('/remove', { rid })
 const start   = (dev)       => post('/start', { device: dev })
 const reveal   = (dev)      => post('/reveal', { device: dev })
@@ -71,9 +72,32 @@ const names = (st) => st.lobby.map(p => p.name)
 const ridof = (st, name) => st.lobby.find(p => p.name === name).rid
 // Join each [name, device] pair, asserting success
 async function crew(...pairs) {
-  for (const [name, dev] of pairs) {
-    assert.equal((await join(name, dev)).status, 200, `join ${name} failed`)
+  for (const [name, dev, contexts] of pairs) {
+    assert.equal((await join(name, dev, contexts)).status, 200,
+                 `join ${name} failed`)
   }
+}
+
+// Run a deal under exact random draws: first the mole, then the location.
+// Exhausting the two values also catches any accidental new source of magic.
+async function rigrandom(draws, f) {
+  const random = Math.random
+  Math.random = () => draws.shift()
+  try {
+    const result = await f()
+    assert.equal(draws.length, 0)
+    return result
+  } finally {
+    Math.random = random
+  }
+}
+
+// Start a two-player deal with seat 1 forced to be the mole, then return
+// the location hash named to seat 2.
+async function locationat(r) {
+  await rigrandom([0, r], () => start('alice'))
+  const name = (await roleof('bob')).loc
+  return ll.lh.find(h => h.location === name)
 }
 
 async function main() {
@@ -366,6 +390,20 @@ async function main() {
   // (its job merged into /state), so it 404s.
   {
     boot()
+    assert.equal((await post('/join', { name: 'Nemo', device: 'z' })).status,
+                 500)
+    assert.equal((await post('/join', {
+      name: 'Nemo', device: 'z', contexts: 'beeminder',
+    })).status, 500)
+    assert.equal((await post('/join', {
+      name: 'Nemo', device: 'z', contexts: ['unknown'],
+    })).status, 500)
+    assert.equal((await post('/join', {
+      name: 'Nemo', device: 'z', contexts: ['beeminder', 'beeminder'],
+    })).status, 500)
+    assert.equal((await post('/join', {
+      name: 'Nemo', device: 'z', contexts: [42],
+    })).status, 500)
     assert.equal((await post('/join', { name: '', device: 'z' })).status, 500)
     assert.equal((await post('/join', { name: '  ', device: 'z' })).status, 500)
     assert.equal((await post('/join', { name: ' pad ', device: 'z' })).status,
@@ -634,6 +672,9 @@ async function main() {
   {
     boot()
     await crew(['Danny', 'alice'])
+    assert.equal((await post('/join', {
+      name: 'Bad Context', device: 'bad', contexts: ['unknown'],
+    })).body.code, 'badcontexts')
     assert.equal((await join('Danny', 'imposter')).body.code, 'nametaken')
     assert.equal((await join('Danny', 'imposter')).body.name, 'Danny')
     assert.equal((await join('Zeb', 'alice')).body.code, 'alreadyjoined')
@@ -648,6 +689,88 @@ async function main() {
     await reveal('alice')
     assert.equal((await reveal('alice')).body.code, 'alreadyready')
     assert.equal((await reveal('bystander')).body.code, 'notdealt')
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 24: Context-free players only draw context-free locations.
+  // Replicata: two players join with no checkmarks; rig the location draw
+  // to index 10 in the unfiltered 72-location database, a Beeminder place.
+  // Expectata: filtering happens before sampling, so the result is one of
+  // the 59 public locations and has no contexts field.
+  {
+    boot()
+    await crew(['Danny', 'alice'], ['Bee', 'bob'])
+    assert.equal((await locationat(10.5 / 72)).contexts, undefined)
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 25: Any joined player can unlock a context; the starter needn't.
+  // Replicata: Danny joins context-free and starts; Bee joins with only the
+  // Beeminder checkmark, then only the Soule-Reeves checkmark in a fresh
+  // world. Rig each draw to the first newly eligible location.
+  // Expectata: each deal may draw the context claimed by Bee, and no other.
+  {
+    boot()
+    await crew(['Danny', 'alice'], ['Bee', 'bob', ['beeminder']])
+    assert.deepEqual((await locationat(10.5 / 61)).contexts, ['beeminder'])
+
+    boot()
+    await crew(['Danny', 'alice'], ['Bee', 'bob', ['soule-reeves']])
+    assert.deepEqual((await locationat(17.5 / 70)).contexts,
+                     ['soule-reeves'])
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 26: Context claims union across the lobby and leave with a row.
+  // Replicata: Danny claims Beeminder and Bee claims Soule-Reeves; draw from
+  // each restricted family in separate worlds. Then remove the sole
+  // Beeminder claimant before a third deal and aim at a Beeminder row again.
+  // Expectata: the first two draws are admitted by different players' claims;
+  // after removal the restricted row is excluded again.
+  {
+    boot()
+    await crew(['Danny', 'alice', ['beeminder']],
+               ['Bee', 'bob', ['soule-reeves']])
+    assert.deepEqual((await locationat(10.5 / 72)).contexts, ['beeminder'])
+
+    boot()
+    await crew(['Danny', 'alice', ['beeminder']],
+               ['Bee', 'bob', ['soule-reeves']])
+    assert.deepEqual((await locationat(19.5 / 72)).contexts,
+                     ['soule-reeves'])
+
+    boot()
+    await crew(['Danny', 'alice'], ['Bee', 'bob', ['beeminder']])
+    const st = (await state('nobody')).body
+    await remove(ridof(st, 'Bee'))
+    await crew(['Faire', 'bob'])
+    assert.equal((await locationat(10.5 / 72)).contexts, undefined)
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 27: Every context on a location needs a claimant.
+  // Replicata: append a synthetic two-context location; rig the last draw
+  // first with only Beeminder claimed, then with both contexts claimed.
+  // Expectata: one claim excludes the fixture; the union of both admits it.
+  {
+    const fixture = {
+      location: 'QUAL multi-context fixture',
+      contexts: ['beeminder', 'soule-reeves'],
+      roles: ['QUAL role'],
+    }
+    ll.lh.push(fixture)
+    try {
+      boot()
+      await crew(['Danny', 'alice'], ['Bee', 'bob', ['beeminder']])
+      assert.notEqual(await locationat(60.5 / 61), fixture)
+
+      boot()
+      await crew(['Danny', 'alice', ['beeminder']],
+                 ['Bee', 'bob', ['soule-reeves']])
+      assert.equal(await locationat(72.5 / 73), fixture)
+    } finally {
+      assert.equal(ll.lh.pop(), fixture)
+    }
   }
 
   for (const srv of servers) { srv.close() }

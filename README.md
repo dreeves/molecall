@@ -27,6 +27,8 @@ The idea is that, unless someone has joined the game with the checkmark for cont
 
 2. Idea for the best of both worlds for the simplicity of just going to molecall.com and playing vs allowing simultaneous games:
 
-Redirect molecall.com to molecall.com/main
+First, redirect molecall.com to molecall.com/main
 
-molecall.com/slug should be a distinct game and everyone hitting that URL should have everything work exactly like it does now. And if slug is the empty string, that's just one possible URL. See what I mean? If needed we can have molecall.com redirect to molecall.com/main
+Next, any URL like molecall.com/slug should be a distinct game and everyone hitting that URL should have everything work exactly like it does now. 
+
+Finally, in the "Game in progress and you missed it!" box, add "Start a new game at molecall.com/_____" with a box that lets you type a slug and button that says "Go".
