@@ -50,6 +50,57 @@ const DEVICE = localStorage.getItem('molecall-device')
 // it, so simultaneous games at different slugs never touch.
 const SLUG = location.pathname.slice(1)
 
+// This browser's self-description, minted tauction-style: "Mac Chrome
+// en-US in Portland, OR". OS and browser from a user-agent lookup table,
+// language from the browser, geography appended asynchronously by
+// locate(). Decoration on the honor system, all of it; it rides every
+// force-reveal POST and the server stamps it on the finale only when the
+// forcer isn't dealt in (a name beats a blurb).
+let DEVBLURB = (() => {
+  const ua = navigator.userAgent
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad'
+    : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac'
+    : /Windows/.test(ua) ? 'Windows PC' : /Linux/.test(ua) ? 'Linux box'
+    : mysteryDevice
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox'
+    : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome'
+    : /Safari\//.test(ua) ? 'Safari' : ''
+  return [os, br, navigator.language].filter(Boolean).join(' ')
+})()
+
+// Rough geography for the blurb, from a free IP lookup (ipwho.is: real
+// CORS headers even on failures). Geography is decoration, so a flaky
+// third party must not delay boot or banner errors -- this is the
+// client's one deliberately quiet catch. The result is cached in
+// localStorage for a day, and a FAILED lookup backs off an hour (stamped
+// BEFORE the attempt flies), so a throttled or down service gets one
+// probe per window, never one per page load.
+const GEO_TTL_MS = 24 * 3600 * 1000
+const GEO_RETRY_MS = 3600 * 1000
+async function locate() {
+  try {
+    let geo = localStorage.getItem('molecall-geo')
+    const at = localStorage.getItem('molecall-geo-at')
+    if (!(geo && Date.now() - Date.parse(at) < GEO_TTL_MS)) {
+      const tried = localStorage.getItem('molecall-geo-try')
+      if (Date.now() - Date.parse(tried) < GEO_RETRY_MS) { return }
+      localStorage.setItem('molecall-geo-try', new Date().toISOString())
+      const r = await (await fetch('https://ipwho.is/')).json()
+      if (!(r.city && r.region_code)) { return } // retry after the backoff
+      geo = r.city + ', ' + r.region_code
+      localStorage.setItem('molecall-geo', geo)
+      localStorage.setItem('molecall-geo-at', new Date().toISOString())
+    }
+    // the server's blurb contract is printable ASCII, max 64 chars:
+    // ASCII-fy the city (São Paulo -> Sao Paulo -- NFD splits off the
+    // combining marks, the filter drops them) and clamp, so decoration
+    // can never cost anyone the break-glass lever
+    DEVBLURB = (DEVBLURB + ' in ' + geo).normalize('NFD')
+      .replace(/[^ -~]/g, '').slice(0, 64)
+  } catch (e) { /* the blurb just goes without */ }
+}
+locate()
+
 // the reveal button is a toggle: press = ready, press again = j/k. The
 // ready-side label lives in the HTML; armed tracks which side we're on.
 const REVEALLABEL = revealbtn.textContent
@@ -214,15 +265,17 @@ async function sync() {
   rolebox.hidden    = lockedout
   // once dealt, the lobby IS the deal, so joined + live means you're in it
   revealbtn.hidden  = !(live && mine !== null)
-  // the force-reveal link is hot only for a player of the live game --
-  // outsiders can't abort a table they're not at (an abandoned world
-  // just gets left for dead; the next cohort plays at another slug).
-  // It's woven into the instructions prose, so it grays inert rather
-  // than hiding.
-  forcelink.classList.toggle('moot', !(live && mine !== null))
-  // the abort attribution rides right above the roster in the finale
+  // the force-reveal link is hot for ANYONE whenever a game is live --
+  // it's the break-glass for a table whose players wandered off, so the
+  // people left in the room (not dealt in, by definition, in the worst
+  // case) must be able to pull it. It's woven into the instructions
+  // prose, so outside live games it grays inert rather than hiding.
+  forcelink.classList.toggle('moot', !live)
+  // the abort attribution rides right above the roster in the finale:
+  // the aborter's lobby name, or someone-on-their-device-blurb
   abortEl.hidden = state.aborter === null
-  abortEl.textContent = state.aborter === null ? '' : abortCopy(state.aborter)
+  abortEl.textContent = state.aborter === null ? ''
+    : abortCopy(state.aborter.name ?? someoneOn(state.aborter.blurb))
   starthdr.hidden   = !startable
   startbtn.hidden   = !startable
   startbtn.disabled = false // clears the transient double-tap guard
@@ -315,7 +368,7 @@ joinform.onsubmit = async function(e) {
 forcelink.onclick = async (e) => {
   e.preventDefault() // it's a link, but its job is a POST
   if (!confirm(forceConfirm)) { return }
-  await postjson('/api/forcereveal', { device: DEVICE })
+  await postjson('/api/forcereveal', { device: DEVICE, blurb: DEVBLURB })
   sync()
 }
 

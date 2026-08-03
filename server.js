@@ -50,7 +50,8 @@ function blankworld() {
     dealt: [],  // frozen copy of the lobby rows at the moment of the deal
     readyset: new Set(),  // seats that pressed role-reveal for this deal
     collected: new Set(), // devices that already got their one finale look
-    aborter: null, // the dealt name that force-revealed this game, if any
+    aborter: null, // who force-revealed this game, if anyone: {name} for a
+                   // dealt player, {blurb} (device self-description) else
   }
 }
 
@@ -268,27 +269,31 @@ app.post('/api/unreveal', (req, resp) => {
   resp.json(null)
 })
 
-// POST from a dealt-in device to end the game NOW: every outstanding
-// press counts as pressed, so the finale goes out with everyone's role
-// exposed, the wanderer's included -- and the aborter's name stamped on
-// it. Players only: outsiders can't abort a table they're not at. (The
-// old public break-glass is repealed: with one world per slug, a fully
-// abandoned game bricks nothing anyone needs -- the next cohort just
-// plays at another slug, which the missed card itself offers.) A spoiler
-// if pressed prematurely (the instructions say as much); the confirm
-// dialog and the honor system are the only guards, same as everything
-// else here.
+// POST from ANY device to end the game NOW: every outstanding press counts
+// as pressed, so the finale goes out with everyone's role exposed, the
+// wanderer's included. The break-glass move for when someone -- or
+// everyone -- wanders off mid-game: whoever remains in the room, dealt in
+// or not, must be able to clear the table, else one wanderer bricks the
+// world for eternity. A spoiler if pressed prematurely (the instructions
+// say as much); the confirm dialog and the honor system are the only
+// guards, same as everything else here. The finale stamps the aborter:
+// the lobby name for a dealt player, else the device's self-described
+// BLURB ("Mac Chrome en-US in Portland, OR"), which every force POST
+// must carry -- printable ASCII, 64 chars max (the tauction deviceBlurb
+// contract).
 app.post('/api/forcereveal', (req, resp) => {
-  const { device, slug } = req.body
+  const { device, slug, blurb } = req.body
   checkdevice(device)
   const w = worldof(slug)
+  assert(typeof blurb === 'string' && blurb.length > 0 && blurb.length <= 64
+         && /^[ -~]+$/.test(blurb), 'badblurb')
   assert(w.gam > 0, 'nogame')
-  const seat = seatof(w, device)
-  assert(seat !== null, 'notdealt')
   assert(!revealed(w), 'alreadyrevealed')
-  w.aborter = w.dealt[seat-1].name
+  const seat = seatof(w, device)
+  w.aborter = seat === null ? { blurb } : { name: w.dealt[seat-1].name }
   w.readyset = new Set(w.dealt.map(p => seatof(w, p.device)))
-  console.log(`[${slug}] game ${w.gam}: FORCE-REVEAL by ${w.aborter}`)
+  console.log(`[${slug}] game ${w.gam}: FORCE-REVEAL by ` +
+              JSON.stringify(w.aborter))
   resp.json(null)
 })
 

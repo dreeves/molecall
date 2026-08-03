@@ -460,6 +460,74 @@ async function main() {
                               text: 'Game aborted by Claimant:' })
   }
 
+  // --------------------------------------------------------------------------
+  // Qual U13: The device blurb, tauction-style. The client mints its
+  // self-description ("Mac Chrome en-US"), appends cached geography
+  // ("... in Portland, OR" -- locate()'s ipwho.is lookup, cached a day
+  // in localStorage; the cache path is what's testable offline), and
+  // sends it with every force POST. A finale aborted by an outsider
+  // shows "Game aborted by someone on <blurb>:".
+  // Replicata: plant a cached geo; load a fresh world; join and start;
+  // intercept a force to read its payload; then let an alien device
+  // force for real.
+  // Expectata: DEVBLURB reads "Mac Chrome <lang> in Portland, OR" under
+  // headless Chrome; the force POST carries it; the dealt player's
+  // finale banner wears the alien's blurb in dreev's someone-on copy.
+  {
+    await evl(`(() => {
+      localStorage.setItem('molecall-geo', 'Portland, OR')
+      localStorage.setItem('molecall-geo-at', new Date().toISOString())
+    })()`)
+    const loaded = waitFor('Page.loadEventFired')
+    await send('Page.navigate', { url: base + '/blurbqual' }, sessionId)
+    await loaded
+    await new Promise((r) => setTimeout(r, 600)) // font + first sync
+
+    const blurb = await evl('DEVBLURB')
+    assert.match(blurb, /^Mac Chrome [a-zA-Z-]+ in Portland, OR$/)
+
+    await evl(`(() => {
+      document.querySelector('#namewrap input').value = 'Bystood'
+      document.getElementById('joinform').requestSubmit()
+    })()`)
+    await new Promise((r) => setTimeout(r, 500)) // join POST + sync
+    await evl(`document.getElementById('startbtn').click()`)
+    await new Promise((r) => setTimeout(r, 500)) // start POST + sync
+
+    const posted = await evl(`(() => {
+      let body = null
+      const realfetch = window.fetch
+      window.fetch = (path, options) => {
+        if (path === '/api/forcereveal') {
+          body = JSON.parse(options.body)
+          return new Promise(() => {})
+        }
+        return realfetch(path, options)
+      }
+      window.confirm = () => true
+      document.getElementById('forcereveal').click()
+      window.fetch = realfetch
+      return body
+    })()`)
+    assert.equal(posted.blurb, blurb)
+    assert.equal(posted.slug, 'blurbqual')
+
+    // an alien (never-joined) device pulls the lever for real
+    await evl(`fetch('/api/forcereveal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device: 'alien', slug: 'blurbqual',
+                             blurb: 'iPhone Safari fr-FR in Lyon' }),
+    })`)
+    await new Promise((r) => setTimeout(r, 300))
+    await evl('sync()')
+    await new Promise((r) => setTimeout(r, 300))
+    const banner = await evl(
+      `document.getElementById('abortbanner').textContent`)
+    assert.equal(banner,
+      'Game aborted by someone on iPhone Safari fr-FR in Lyon:')
+  }
+
   chrome.kill()
   srv.close()
   console.log('all ui quals green')

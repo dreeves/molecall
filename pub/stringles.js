@@ -14,9 +14,14 @@ const readyCopy = 'ready to reveal'
 const jkCopy = `j/k not ready to reveal`
 // The force-reveal confirmation
 const forceConfirm = `This kills the current game. Are you sure?`
-// The abort attribution above the finale roster (dreev's copy; the
-// aborter is necessarily a player of the game they aborted)
+// The abort attribution above the finale roster (dreev's copy): a lobby
+// name if the forcer was in the game, else someoneOn(their device blurb)
 const abortCopy = (name) => `Game aborted by ${name}:`
+// "someone on Mac Chrome en-US in Portland, OR" -- the blurb is the
+// forcing device's self-description, minted in client.js
+const someoneOn = (blurb) => `someone on ${blurb}`
+// The blurb's fallback when even the user-agent yields nothing
+const mysteryDevice = 'mystery device'
 const blankMark = '――' // eg, "location: --, role: --" etc
 
 const typedNothing = `ERROR1002: You managed to submit a blank name?`
@@ -50,4 +55,8 @@ notjoined:       (r) => `ERROR752: You're trying to start a game you're not in?`
 onedeal:         (r) => `ERROR753: The game has already started?`,
 badcontexts:     (r) => `ERROR754: Unknown context checkbox?`,
 badslug:         (r) => `ERROR755: Invalid URL slug "${r.slug}"`,
+// TODO: refusal copy for a force-reveal whose device blurb (the
+// self-description stamped on the finale when the forcer isn't in the
+// game) is missing or malformed
+badblurb:        (r) => `ERROR757: Descriptio machinae deest aut vitiosa est`,
 }

@@ -73,8 +73,8 @@ const reveal   = (dev, slug = 'main') =>
   post('/api/reveal', { device: dev, slug })
 const unreveal = (dev, slug = 'main') =>
   post('/api/unreveal', { device: dev, slug })
-const force    = (dev, slug = 'main') =>
-  post('/api/forcereveal', { device: dev, slug })
+const force    = (dev, slug = 'main', blurb = 'Qual Rig en-US') =>
+  post('/api/forcereveal', { device: dev, slug, blurb })
 const claim    = (dev, contexts, slug = 'main') =>
   post('/api/contexts', { device: dev, contexts, slug })
 // The requesting device's own role object, or null
@@ -316,7 +316,8 @@ async function main() {
     assert.equal((await force('bob')).status, 200)
     const fin = (await state('bob')).body
     assert.equal(fin.revealed, true)
-    assert.equal(fin.aborter, 'Bee') // the finale names who pulled the lever
+    // the finale names who pulled the lever
+    assert.deepEqual(fin.aborter, { name: 'Bee' })
     assert.deepEqual(fin.lobby.map(p => typeof p.role), ['string', 'string'])
     assert.equal(fin.lobby.filter(p => p.mole === true).length, 1)
     await crew(['Danny', 'alice'], ['Bee', 'bob']) // next cohort: world resets
@@ -446,6 +447,20 @@ async function main() {
     })).status, 500)
     assert.equal((await post('/api/forcereveal', { slug: 'main' })).status,
                  500)
+    // blurbs: absent, empty, overlong, or beyond printable ASCII refuse
+    // loudly (the tauction deviceBlurb contract: printable ASCII, <= 64)
+    assert.equal((await post('/api/forcereveal', {
+      device: 'z', slug: 'main',
+    })).status, 500)
+    assert.equal((await post('/api/forcereveal', {
+      device: 'z', slug: 'main', blurb: '',
+    })).status, 500)
+    assert.equal((await post('/api/forcereveal', {
+      device: 'z', slug: 'main', blurb: 'x'.repeat(65),
+    })).status, 500)
+    assert.equal((await post('/api/forcereveal', {
+      device: 'z', slug: 'main', blurb: 'énigme',
+    })).status, 500)
     assert.equal((await post('/api/contexts', { slug: 'main' })).status, 500)
     assert.equal((await post('/api/contexts', {
       device: 'z', contexts: ['beeminder'],
@@ -541,29 +556,29 @@ async function main() {
   }
 
   // --------------------------------------------------------------------------
-  // Qual 18: Force-reveal is for PLAYERS of the current game -- outsiders
-  // can't abort a table they're not at. (This repeals the old public
-  // break-glass: with one world per slug, a fully-abandoned game no
-  // longer bricks anything anyone needs -- the next cohort just plays at
-  // another slug, which the missed card itself offers.) And the finale
-  // names the aborter.
+  // Qual 18: Force-reveal is for ANYONE -- that's the whole point -- but
+  // only while there's a live game. The wanderer scenario includes
+  // everyone wandering off, and the people left in the room are then, by
+  // definition, not dealt in; they must still be able to clear the table.
+  // The finale stamps the aborter: the lobby name for a dealt player, the
+  // device's self-described blurb (sent with every force POST) for
+  // anyone else.
   // Replicata: force-reveal before any deal; then mid-game from a device
-  // that never joined anything; then from a dealt player; then once more
-  // after the reveal.
-  // Expectata: 500 (nothing to force); 500 (not your table); 200 (a
-  // player's own break-glass, their name stamped on the finale); 500
-  // (already revealed). The bystander still sees a virgin server.
+  // that never joined anything; then once more after the reveal.
+  // Expectata: 500 (nothing to force); 200 (the rescue, from a pure
+  // bystander -- premature and game-ruining is allowed, as the
+  // instructions warn), the bystander's blurb on the finale; 500 (already
+  // revealed). The bystander who pulled the lever isn't owed a finale:
+  // they weren't dealt in.
   {
     boot()
     await crew(['R1', 'r1'], ['R2', 'r2'])
     assert.equal((await force('r1')).status, 500) // no deal yet
     await start('r1')
-    assert.equal((await force('bystander')).status, 500) // not your table
-    assert.equal((await state('r1')).body.revealed, false)
-    assert.equal((await force('r2')).status, 200)
+    assert.equal((await force('bystander')).status, 200)
     const fin = (await state('r1')).body
     assert.equal(fin.revealed, true)
-    assert.equal(fin.aborter, 'R2')
+    assert.deepEqual(fin.aborter, { blurb: 'Qual Rig en-US' })
     assert.equal((await force('r1')).status, 500) // already revealed
     assert.deepEqual((await state('bystander')).body, VIRGIN)
   }
@@ -627,8 +642,8 @@ async function main() {
   // Replicata: drive one world FRESH -> LIVE -> SPENT, trying everything
   // at each stop.
   // Expectata: FRESH allows join/remove/start and context claims and
-  // refuses the reveal family; LIVE allows only the reveal family,
-  // force-reveal included, and only for players; SPENT refuses
+  // refuses the reveal family; LIVE allows only the reveal family for
+  // players -- and force-reveal for anyone at all; SPENT refuses
   // everything except the join that begins the next world.
   {
     boot()
@@ -651,9 +666,8 @@ async function main() {
     assert.equal((await reveal('a')).status, 200)
     assert.equal((await unreveal('a')).status, 200)
     await reveal('a')
-    // ...and the break-glass lever is a player's alone to pull
-    assert.equal((await force('outsider')).status, 500)
-    assert.equal((await force('a')).status, 200)
+    // ...and the break-glass lever is anyone's to pull
+    assert.equal((await force('outsider')).status, 200)
     // SPENT: everything refused except the world-resetting join
     assert.equal((await remove(1)).status, 500)
     assert.equal((await start('a')).status, 500)
@@ -684,33 +698,35 @@ async function main() {
     assert.equal((await force('alice')).status, 200)
     const fin = (await state('alice')).body
     assert.equal(fin.revealed, true)
-    assert.equal(fin.aborter, 'Danny') // even a self-abort gets the credit
+    // even a self-abort gets the credit
+    assert.deepEqual(fin.aborter, { name: 'Danny' })
     assert.equal(fin.lobby[0].mole, true)
     assert.ok(ll.lh.some(h => h.location === fin.role.loc))
     assert.equal((await force('alice')).status, 500) // the popup's trigger
   }
 
   // --------------------------------------------------------------------------
-  // Qual 22: The lockout, slug era: a solo player starts a game and
-  // wanders off forever. Everyone else arrives to "Game in progress and
-  // you missed it!" -- can't join, and (the old public break-glass being
-  // repealed, see qual 18) can't force-reveal either. Their recourse is
-  // the missed card's own offer: a new game at another slug.
-  // Replicata: alice starts a solo game on main and vanishes; bob
-  // arrives, can't join, can't force; bob starts his own game at /annex.
-  // Expectata: bob's join and force both 500 while alice's game lives;
-  // his join at annex 200s and deals normally; main stays hostage.
+  // Qual 22: The lockout that makes force-reveal public: a solo player
+  // starts a game and wanders off forever. Everyone else arrives to "Game
+  // in progress and you missed it!" -- can't join, can't reveal -- and
+  // without a public break-glass the table is bricked for eternity (the
+  // polling even keeps the server awake). A fresh slug is an escape too,
+  // but the bricked world would sit hostage at its URL forever.
+  // Replicata: alice starts a solo game and vanishes; bob arrives, can't
+  // join, force-reveals, then joins and deals his own game.
+  // Expectata: bob's join 500s while alice's game lives; his force 200s;
+  // his join then reopens the world (the spent game evaporates) and his
+  // own game deals normally.
   {
     boot()
     await crew(['Danny', 'alice'])
     await start('alice')
     assert.equal((await join('Bee', 'bob')).status, 500) // locked out...
-    assert.equal((await force('bob')).status, 500)       // ...and no lever
-    assert.equal((await join('Bee', 'bob', [], 'annex')).status, 200)
-    await start('bob', 'annex')
-    assert.equal((await state('bob', 'annex')).body.role.n, 1)
-    assert.deepEqual(names((await state('bob', 'annex')).body), ['Bee'])
-    assert.equal((await state('bob')).body.g, 1) // main still hostage
+    assert.equal((await force('bob')).status, 200)       // ...break glass
+    assert.equal((await join('Bee', 'bob')).status, 200) // world reopens
+    await start('bob')
+    assert.equal((await state('bob')).body.role.n, 1)
+    assert.deepEqual(names((await state('bob')).body), ['Bee'])
   }
 
   // --------------------------------------------------------------------------
@@ -742,7 +758,9 @@ async function main() {
     assert.equal((await remove(1)).body.code, 'lobbyfrozen')
     assert.equal((await start('alice')).body.code, 'onedeal')
     assert.equal((await unreveal('alice')).body.code, 'nopress')
-    assert.equal((await force('driveby')).body.code, 'notdealt')
+    assert.equal((await post('/api/forcereveal', {
+      device: 'driveby', slug: 'main', blurb: 42,
+    })).body.code, 'badblurb')
     await reveal('alice')
     assert.equal((await reveal('alice')).body.code, 'alreadyready')
     assert.equal((await reveal('bystander')).body.code, 'notdealt')
