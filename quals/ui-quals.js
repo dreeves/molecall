@@ -462,23 +462,43 @@ async function main() {
 
   // --------------------------------------------------------------------------
   // Qual U13: The device blurb, tauction-style. The client mints its
-  // self-description ("Mac Chrome en-US"), appends cached geography
-  // ("... in Portland, OR" -- locate()'s ipwho.is lookup, cached a day
-  // in localStorage; the cache path is what's testable offline), and
-  // sends it with every force POST. A finale aborted by an outsider
-  // shows "Game aborted by someone on <blurb>:".
-  // Replicata: plant a cached geo; load a fresh world; join and start;
-  // intercept a force to read its payload; then let an alien device
-  // force for real.
-  // Expectata: DEVBLURB reads "Mac Chrome <lang> in Portland, OR" under
-  // headless Chrome; the force POST carries it; the dealt player's
-  // finale banner wears the alien's blurb in dreev's someone-on copy.
+  // self-description with the IANA timezone as the location of last
+  // resort ("Mac Chrome en-US in America/Chicago"), upgrades it to
+  // cached city geography ("... in Portland, OR" -- locate()'s ipwho.is
+  // lookup, cached a day in localStorage; the cache path is what's
+  // testable offline), and sends it with every force POST. A finale
+  // aborted by an outsider shows "Game aborted by someone on <blurb>:".
+  // Replicata: load with no cached geo and the probe backoff stamped (so
+  // nothing flies); then plant a cached geo and load a fresh world; join
+  // and start; intercept a force to read its payload; then let an alien
+  // device force for real.
+  // Expectata: geo-less, DEVBLURB falls back to the timezone; with the
+  // cache, it reads "Mac Chrome <lang> in Portland, OR"; the force POST
+  // carries it; the dealt player's finale banner wears the alien's blurb
+  // in dreev's someone-on copy.
   {
+    await evl(`(() => {
+      localStorage.removeItem('molecall-geo')
+      localStorage.removeItem('molecall-geo-at')
+      localStorage.setItem('molecall-geo-try', new Date().toISOString())
+    })()`)
+    let loaded = waitFor('Page.loadEventFired')
+    await send('Page.navigate', { url: base + '/tzqual' }, sessionId)
+    await loaded
+    await new Promise((r) => setTimeout(r, 600)) // font + first sync
+    const naked = await evl(`({
+      blurb: DEVBLURB,
+      lang: navigator.language,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    })`)
+    assert.equal(naked.blurb,
+                 `Mac Chrome ${naked.lang} in ${naked.tz}`)
+
     await evl(`(() => {
       localStorage.setItem('molecall-geo', 'Portland, OR')
       localStorage.setItem('molecall-geo-at', new Date().toISOString())
     })()`)
-    const loaded = waitFor('Page.loadEventFired')
+    loaded = waitFor('Page.loadEventFired')
     await send('Page.navigate', { url: base + '/blurbqual' }, sessionId)
     await loaded
     await new Promise((r) => setTimeout(r, 600)) // font + first sync

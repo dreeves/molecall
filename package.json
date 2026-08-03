@@ -1,6 +1,6 @@
 {
   "name": "molecall",
-  "version": "2026.08.03-i",
+  "version": "2026.08.03-j",
   "description": "Role-playing game based on Spyfall",
   "main": "server.js",
   "scripts": {

@@ -52,11 +52,13 @@ const SLUG = location.pathname.slice(1)
 
 // This browser's self-description, minted tauction-style: "Mac Chrome
 // en-US in Portland, OR". OS and browser from a user-agent lookup table,
-// language from the browser, geography appended asynchronously by
-// locate(). Decoration on the honor system, all of it; it rides every
-// force-reveal POST and the server stamps it on the finale only when the
-// forcer isn't dealt in (a name beats a blurb).
-let DEVBLURB = (() => {
+// language from the browser. The location tail starts as the IANA
+// timezone ("America/Chicago") -- free, permissionless, and often
+// city-named -- and locate() upgrades it to city precision when the IP
+// lookup lands. Decoration on the honor system, all of it; it rides
+// every force-reveal POST and the server stamps it on the finale only
+// when the forcer isn't dealt in (a name beats a blurb).
+const BLURBBASE = (() => {
   const ua = navigator.userAgent
   const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad'
     : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac'
@@ -67,6 +69,16 @@ let DEVBLURB = (() => {
     : /Safari\//.test(ua) ? 'Safari' : ''
   return [os, br, navigator.language].filter(Boolean).join(' ')
 })()
+
+// the server's blurb contract is printable ASCII, max 64 chars: ASCII-fy
+// (São Paulo -> Sao Paulo -- NFD splits off the combining marks, the
+// filter drops them) and clamp, so decoration can never cost anyone the
+// break-glass lever
+const clampblurb = (s) =>
+  s.normalize('NFD').replace(/[^ -~]/g, '').slice(0, 64)
+
+let DEVBLURB = clampblurb(
+  BLURBBASE + ' in ' + Intl.DateTimeFormat().resolvedOptions().timeZone)
 
 // Rough geography for the blurb, from a free IP lookup (ipwho.is: real
 // CORS headers even on failures). Geography is decoration, so a flaky
@@ -91,12 +103,7 @@ async function locate() {
       localStorage.setItem('molecall-geo', geo)
       localStorage.setItem('molecall-geo-at', new Date().toISOString())
     }
-    // the server's blurb contract is printable ASCII, max 64 chars:
-    // ASCII-fy the city (São Paulo -> Sao Paulo -- NFD splits off the
-    // combining marks, the filter drops them) and clamp, so decoration
-    // can never cost anyone the break-glass lever
-    DEVBLURB = (DEVBLURB + ' in ' + geo).normalize('NFD')
-      .replace(/[^ -~]/g, '').slice(0, 64)
+    DEVBLURB = clampblurb(BLURBBASE + ' in ' + geo)
   } catch (e) { /* the blurb just goes without */ }
 }
 locate()
