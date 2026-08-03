@@ -28,6 +28,7 @@ const lobbyEl   = document.getElementById('lobby')
 const rolebox   = document.getElementById('rolebox')
 const missed    = document.getElementById('missed')
 const joinform  = document.getElementById('joinform')
+const joinbtn   = document.getElementById('submit-join')
 const startbtn  = document.getElementById('startbtn')
 const starthdr  = document.getElementById('starthdr')
 const revealbtn = document.getElementById('revealbtn')
@@ -75,7 +76,10 @@ async function getjson(path) {
   return resp.json()
 }
 
-// POSTs are user gestures so failure is loud (the poll just throws quietly)
+// POSTs are user gestures so failure is loud (the poll just throws
+// quietly). The server refuses in codes ({code, ...args}); stringles'
+// refusalCopy table turns them into copy, and its fallbackRefusal covers
+// codeless failures (network burps, true bugs).
 async function postjson(path, obj) {
   const resp = await fetch(path, {
     method: 'POST',
@@ -83,7 +87,8 @@ async function postjson(path, obj) {
     body: JSON.stringify(obj),
   })
   if (!resp.ok) {
-    alert("Race condition. Exciting! You shouldn't normally see this but maybe you clicked JOIN a split second too late and the game had already started without you? Womp womp. Or two people just tried to remove the same player at the same time. If neither of those apply, please tell dreev.")
+    const r = await resp.json().catch(() => ({}))
+    alert(refusalCopy[r.code]?.(r) ?? fallbackRefusal)
     throw new Error(`${path} -> HTTP ${resp.status}`)
   }
 }
@@ -102,7 +107,7 @@ function lobbyrow(p, row, state) {
   const status = document.createElement('span')
   status.className = 'status'
   status.textContent = p.role !== undefined ? p.role
-                     : p.ready              ? 'ready to reveal'
+                     : p.ready              ? readyCopy
                      :                        ''
   const x = document.createElement('button')
   x.type = 'button'
@@ -156,9 +161,9 @@ async function sync() {
   starthdr.hidden   = !startable
   startbtn.hidden   = !startable
   startbtn.disabled = false // clears the transient double-tap guard
+  joinbtn.disabled  = false // ditto
   armed = mine !== null && mine.ready
-  // the label below is the human's exact copy for the pressed side
-  revealbtn.textContent = armed ? 'j/k not ready to reveal' : REVEALLABEL
+  revealbtn.textContent = armed ? jkCopy : REVEALLABEL
   revealbtn.disabled = false // clears the transient double-tap guard
   // the h1 cursor blinks only when the whole table waits on YOU: everyone
   // else at the table has pressed role-reveal and you haven't
@@ -169,7 +174,8 @@ async function sync() {
   // location starts blank!), your dealt role once the game is on, and in
   // the finale the mole finally gets the real location
   const r = role === null
-    ? { i: '—', n: '—', g: '—', loc: '—', role: '—' }
+    ? { i: blankMark, n: blankMark, g: blankMark,
+        loc: blankMark, role: blankMark }
     : role
   rolebox.innerHTML = `
     <strong>player</strong>: <span class="v">${r.i} of ${r.n} (game ${r.g})</span><br>
@@ -197,9 +203,10 @@ joinform.onsubmit = async function(e) {
   e.preventDefault() // stop form submission from refreshing the page
   const name = joinform.elements['name'].value.trim()
   if (name === '') {
-    alert('ERROR1002: type your name first')
+    alert(typedNothing)
     return
   }
+  joinbtn.disabled = true // instantly, so a double-tap can't double-join
   await postjson('/join', { name, device: DEVICE })
   localStorage.setItem('molecall-name', name)
   sync()
@@ -209,7 +216,7 @@ joinform.onsubmit = async function(e) {
 // everyone's roles, the wanderer's included
 forcelink.onclick = async (e) => {
   e.preventDefault() // it's a link, but its job is a POST
-  if (!confirm('This kills the current game. Are you sure?')) { return }
+  if (!confirm(forceConfirm)) { return }
   await postjson('/forcereveal', { device: DEVICE })
   sync()
 }

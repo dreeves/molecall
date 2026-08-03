@@ -60,14 +60,16 @@ app.set('trust proxy', true)
 
 app.use(express.static('pub'))
 
-// Anti-postel assert: bad input crashes the request (Express 5 turns a throw
-// into a 500) rather than getting silently fixed up.
-function assert(claim, complaint) {
-  if (!claim) { throw new Error(complaint) }
+// Anti-postel assert: bad input crashes the request (Express 5 turns a
+// throw into a 500) rather than getting silently fixed up. Refusals are
+// CODES plus optional args, never user-visible English: the refusalCopy
+// table in pub/stringles.js turns them into copy client-side.
+function assert(claim, code, args) {
+  if (!claim) { throw Object.assign(new Error(code), { code, args }) }
 }
 
 function checkdevice(device) {
-  assert(typeof device === 'string' && device.length > 0, 'no device uuid')
+  assert(typeof device === 'string' && device.length > 0, 'nodevice')
 }
 
 // This device's seat in the deal, or null if it wasn't dealt in
@@ -138,13 +140,13 @@ app.post('/join', (req, resp) => {
   // A join after the reveal is the next cohort forming: the spent world is
   // discarded entirely -- no history survives a finale
   if (revealed()) { reset() }
-  assert(gam === 0, 'no joining a game in progress')
-  assert(typeof name === 'string' && name.length > 0, 'name must be nonempty')
-  assert(name === name.trim(), 'no leading/trailing whitespace in names')
-  assert(name.length <= 40, 'name too long')
-  assert(!lobby.some(p => p.name === name), `someone already joined as ${name}`)
-  assert(!lobby.some(p => p.device === device), 'this device already joined')
-  assert(lobby.length < 12, 'lobby is full (12 max)')
+  assert(gam === 0, 'gameinprogress')
+  assert(typeof name === 'string' && name.length > 0, 'badname')
+  assert(name === name.trim(), 'paddedname')
+  assert(name.length <= 40, 'longname')
+  assert(!lobby.some(p => p.name === name), 'nametaken', { name })
+  assert(!lobby.some(p => p.device === device), 'alreadyjoined')
+  assert(lobby.length < 12, 'lobbyfull')
   ridseq += 1
   lobby.push({ name, device, rid: ridseq })
   console.log(`lobby: ${name} joined (${lobby.length} present)`)
@@ -157,9 +159,9 @@ app.post('/join', (req, resp) => {
 // starts the lobby freezes until the next world.
 app.post('/remove', (req, resp) => {
   const rid = req.body.rid
-  assert(gam === 0, 'the lobby froze when the game started')
+  assert(gam === 0, 'lobbyfrozen')
   const i = lobby.findIndex(p => p.rid === rid)
-  assert(i !== -1, `no lobby row with rid ${rid}`)
+  assert(i !== -1, 'norow', { rid })
   const gone = lobby.splice(i, 1)[0]
   console.log(`lobby: ${gone.name} removed (${lobby.length} present)`)
   resp.json(null)
@@ -170,8 +172,8 @@ app.post('/reveal', (req, resp) => {
   const device = req.body.device
   checkdevice(device)
   const seat = seatof(device)
-  assert(seat !== null, 'only dealt-in devices can reveal')
-  assert(!readyset.has(seat), 'already ready to reveal')
+  assert(seat !== null, 'notdealt')
+  assert(!readyset.has(seat), 'alreadyready')
   readyset.add(seat)
   console.log(
     `game ${gam}: seat ${seat} ready to reveal ` +
@@ -185,9 +187,9 @@ app.post('/unreveal', (req, resp) => {
   const device = req.body.device
   checkdevice(device)
   const seat = seatof(device)
-  assert(seat !== null, 'only dealt-in devices can unreveal')
-  assert(!revealed(), 'too late; the reveal already happened')
-  assert(readyset.has(seat), 'no press to take back')
+  assert(seat !== null, 'notdealt')
+  assert(!revealed(), 'toolate')
+  assert(readyset.has(seat), 'nopress')
   readyset.delete(seat)
   console.log(`game ${gam}: seat ${seat} had a change of heart `
             + `(${readyset.size}/${dealt.length})`)
@@ -205,8 +207,8 @@ app.post('/unreveal', (req, resp) => {
 app.post('/forcereveal', (req, resp) => {
   const device = req.body.device
   checkdevice(device)
-  assert(gam > 0, 'no game to force-reveal')
-  assert(!revealed(), 'already revealed')
+  assert(gam > 0, 'nogame')
+  assert(!revealed(), 'alreadyrevealed')
   readyset = new Set(dealt.map(p => seatof(p.device)))
   console.log(`game ${gam}: FORCE-REVEAL`)
   resp.json(null)
@@ -216,9 +218,8 @@ app.post('/forcereveal', (req, resp) => {
 app.post('/start', (req, resp) => {
   const device = req.body.device
   checkdevice(device)
-  assert(lobby.some(p => p.device === device), 'only joined devices can start')
-  assert(gam === 0, 'one deal per world: after the role-reveal '
-                  + 'everyone rejoins fresh')
+  assert(lobby.some(p => p.device === device), 'notjoined')
+  assert(gam === 0, 'onedeal') // one deal per world; rejoin after the reveal
   dealt = lobby.slice() // rows are never mutated, so a shallow copy freezes them
   gam += 1 // the one and only deal of this world
   spy = Math.floor(Math.random() * dealt.length)+1 // pick the mole!
@@ -226,6 +227,16 @@ app.post('/start', (req, resp) => {
   console.log('-'.repeat(80))
   console.log(`NEW GAME ${gam} @ ${loc.location} of ${ll.lh.length} locations`)
   resp.json(null)
+})
+
+// Refusals travel to the client as {code, ...args} JSON so the alert can
+// name the actual cause (a duplicate name is not a "race condition"). No
+// user-visible English leaves this server: pub/stringles.js owns the copy.
+// A codeless error is a true bug; it ships no code and the client shows
+// its fallback copy.
+app.use((err, req, resp, next) => {
+  console.error(err.code === undefined ? err : err.code)
+  resp.status(500).json({ code: err.code, ...err.args })
 })
 
 module.exports = app // so the quals can spin this up on an ephemeral port

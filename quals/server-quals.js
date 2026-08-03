@@ -48,7 +48,9 @@ async function post(path, obj) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(obj),
   })
-  return { status: r.status }
+  const body = (r.headers.get('content-type') ?? '').includes('json')
+    ? await r.json() : null
+  return { status: r.status, body }
 }
 const state   = (dev)       => get(`/state?device=${dev}`)
 // What the first sync after a page load sends (see client.js): the moment
@@ -619,6 +621,33 @@ async function main() {
     await start('bob')
     assert.equal((await state('bob')).body.role.n, 1)
     assert.deepEqual(names((await state('bob')).body), ['Bee'])
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 23: Every refusal names its cause -- as a CODE, stringles-style
+  // (a la tauction): the server sends no user-visible English, it refuses
+  // in {code, ...args} JSON, and the refusalCopy table in pub/stringles.js
+  // turns codes into copy client-side. Quals assert codes, never copy, so
+  // wordsmithing in stringles can never break them.
+  // Replicata: trip a representative refusal of each flavor; read bodies.
+  // Expectata: status 500 AND the right code (plus args where they ride).
+  {
+    boot()
+    await crew(['Danny', 'alice'])
+    assert.equal((await join('Danny', 'imposter')).body.code, 'nametaken')
+    assert.equal((await join('Danny', 'imposter')).body.name, 'Danny')
+    assert.equal((await join('Zeb', 'alice')).body.code, 'alreadyjoined')
+    await crew(...Array.from({ length: 11 }, (_, i) => ['Q' + i, 'q' + i]))
+    assert.equal((await join('Unlucky', 'thirteen')).body.code, 'lobbyfull')
+    assert.equal((await start('driveby')).body.code, 'notjoined')
+    await start('alice')
+    assert.equal((await join('Late', 'late')).body.code, 'gameinprogress')
+    assert.equal((await remove(1)).body.code, 'lobbyfrozen')
+    assert.equal((await start('alice')).body.code, 'onedeal')
+    assert.equal((await unreveal('alice')).body.code, 'nopress')
+    await reveal('alice')
+    assert.equal((await reveal('alice')).body.code, 'alreadyready')
+    assert.equal((await reveal('bystander')).body.code, 'notdealt')
   }
 
   for (const srv of servers) { srv.close() }
