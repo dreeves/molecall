@@ -20,3 +20,13 @@ Let's try 3 cursor blinking states:
 2. Blink fast when everyone has clicked role-reveal except you.
 
 Next:
+
+1. See the TODOs in index.html and the "contexts" field in the locations database. 
+Implement the checkboxes and the logic to exclude locations from the set we sample from when choosing a location.
+The idea is that, unless someone has joined the game with the checkmark for context X checked, locations that marked as having context X will be excluded.
+
+2. Idea for the best of both worlds for the simplicity of just going to molecall.com and playing vs allowing simultaneous games:
+
+Redirect molecall.com to molecall.com/main
+
+molecall.com/slug should be a distinct game and everyone hitting that URL should have everything work exactly like it does now. And if slug is the empty string, that's just one possible URL. See what I mean? If needed we can have molecall.com redirect to molecall.com/main

@@ -24,6 +24,7 @@
 /* BEGIN TEMPLATE FOR NEW LOCATIONS:
 { // ------------------------------------------------------------------------
 "location": "SOMEPLACE",
+"contexts": ["CONTEXT", "OTHERCONTEXT"],
 "roles": [
   "ALICE",
   "BOB",
@@ -138,9 +139,9 @@ exports.lh = [ // a list of hashes
   "Drone",
 ]},
 
-/*
 { // ------------------------------------------------------------------------
 "location": "The Beeminder forum",
+"contexts": ["beeminder"],
 "roles": [
   "narthur",
   "dreev",
@@ -150,17 +151,15 @@ exports.lh = [ // a list of hashes
   "shanaqui",
   "A brand new newbee",
 ]},
-*/
 
-/*
 { // ------------------------------------------------------------------------
 "location": "#supsup (Beeminder's private chat for support workerbees)",
+"contexts": ["beeminder"],
 "roles": [
   "shanaqui (Support Czar)",
   "A user we're complaining about who's oblivious to the existence of #supsup",
   "Brand new clueless support workerbee",
 ]},
-*/
 
 { // ------------------------------------------------------------------------
 "location": "Hogwarts (school in the Harry Potter books)",
@@ -235,28 +234,26 @@ exports.lh = [ // a list of hashes
   "Peasant",
 ]},
 
-/*
 { // ------------------------------------------------------------------------
 "location": "The Soulestead (Bethany's parents' house)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Bob",
   "Judy",
   "Neighbor",
 ]},
-*/
 
-/*
 { // ------------------------------------------------------------------------
 "location": "Skate race",
+"contexts": ["soule-reeves"],
 "roles": [
   "Announcer",
   "Skater",
 ]},
-*/
 
-/*
 { // ------------------------------------------------------------------------
 "location": "CaMelot (Faire and Cantor's cousins' house in California)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Melanie (mom)",
   "Cameron (dad)",
@@ -265,7 +262,6 @@ exports.lh = [ // a list of hashes
   "Eric (youngest child)",
   "Houseguest",
 ]},
-*/
 
 { // ------------------------------------------------------------------------
 "location": "A chicken (as in the animal)",
@@ -276,20 +272,19 @@ exports.lh = [ // a list of hashes
   "A feather",
 ]},
 
-/*
 { // ------------------------------------------------------------------------
-"location": "The Pony Palace (Erica and Stephen's house)",
+"location": "The Pony Palace (Erica and Stephen's house in Portland)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Erica",
   "Stephen",
   "Iggy (the dog)",
   "Houseguest",
 ]},
-*/
 
-/*
 { // ------------------------------------------------------------------------
 "location": "Climbatron (Faire and Cantor and cousins' tree house tree club)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Faire",
   "Cantor",
@@ -299,11 +294,10 @@ exports.lh = [ // a list of hashes
   "The trunk of the tree",
   "A tree branch",
 ]},
-*/
 
-/*
 { // ------------------------------------------------------------------------
 "location": "A-WOL Dance (Faire's aerial silks gym)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Paulina (a teacher)",
   "Racheal (a teacher)",
@@ -315,11 +309,10 @@ exports.lh = [ // a list of hashes
   "Lyra (a metal cirle)",
   "A student",
 ]},
-*/
   
-/*
 { // ------------------------------------------------------------------------
-"location": "Kung-fu",
+"location": "Kung-fu dojo",
+"contexts": ["soule-reeves"],
 "roles": [
   "Pendecker Kyle (a teacher)",
   "Bob (a specific kicking bag)",
@@ -327,7 +320,6 @@ exports.lh = [ // a list of hashes
   "Guru Danielle (a teacher)",
   "Mas [insert your name here] (a student)",
   ]},
-*/
 
 { // ------------------------------------------------------------------------
 "location": "Salad",
@@ -383,9 +375,9 @@ exports.lh = [ // a list of hashes
   "A speck of dust",
   ]},
 
-/*
 { // ------------------------------------------------------------------------
-"location": "Keeper of the Lost Cities universe (Faire's favorite book series that's kind of like Harry Potter but with elves)",
+"location": "Keeper of the Lost Cities universe (Child Faire's favorite book series that's kind of like Harry Potter but with elves)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Sophie Foster (The main character, raised by humans, who is a telepath, enhancer, teleporter, inflictor, and polyglot)",
   "Dex (The main character's best friend, a technopath)",
@@ -393,7 +385,6 @@ exports.lh = [ // a list of hashes
   "Fitz (The main character's friend, a telepath)",
   "A gnome",
 ]},
-*/
   
 { // ------------------------------------------------------------------------
 "location": "Sailboat",
@@ -466,19 +457,18 @@ exports.lh = [ // a list of hashes
   "Website user",
 ]},
 
-/*
 { // ------------------------------------------------------------------------
 "location": "Timberline Lodge (ski resort at Mt Hood in Oregon)",
+"contexts": ["soule-reeves"],
 "roles": [
   "A skier",
   "A snowboarder",
   "A snowflake",
 ]},
-*/
 
-/*
 { // ------------------------------------------------------------------------
 "location": "Beesnest (the Soule-Reeveses' house)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Bee",
   "Danny",
@@ -486,7 +476,6 @@ exports.lh = [ // a list of hashes
   "Cantor",
   "A Beeminder fan",
 ]},
-*/
 
 { // ------------------------------------------------------------------------
 "location": "The Moon",
@@ -506,15 +495,13 @@ exports.lh = [ // a list of hashes
   "A photon (a particle of light)",
 ]},
 
-/*
 { // ------------------------------------------------------------------------
-"location": "The Oasis (virtual reality world from Ready Player One",
+"location": "The Oasis (virtual reality world from Ready Player One)",
 "roles": [
   "Wade Watts, the protagonist",
   "James Halliday, the billionaire creator of the Oasis",
   "An NPC (non-player character, like a bot or other avatar controlled by AI rather than a human)",
 ]},
-*/
 
 { // ------------------------------------------------------------------------
 "location": "Hill Valley (the fictional town in Back To The Future)",
@@ -534,16 +521,15 @@ exports.lh = [ // a list of hashes
   "Redshirt (a character who's not very important and is probably going to get killed by aliens or something)",
 ]},
 
-/*
 { // ------------------------------------------------------------------------
 "location": "Oaks Park skating rink (where we do indoor inline speedskating)",
+"contexts": ["soule-reeves"],
 "roles": [
   "Coach Derek",
   "Dominique (fastest indoor skater in Portland, also Coach Derek's son)",
   "Cantor",
   "A new slow skater",
 ]},
-*/
 
 { // ------------------------------------------------------------------------
 "location": "Shower",
