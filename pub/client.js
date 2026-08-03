@@ -16,7 +16,8 @@
 // The UI: the roster is always the first thing under the title, then the
 // readout, and each control shows only for whoever can act on it -- the
 // join form until you've joined (or, if the game already started without
-// you, the sorry-you-missed-it notice instead), the start button until the
+// you, the sorry-you-missed-it notice instead, which also offers the hop
+// to a fresh world at another slug), the start button until the
 // deal, role-reveal! while you're in a live game, and after the reveal
 // just the results, until a reload or the next cohort's joins. Every
 // visibility is one boolean of server state; there are no modes.
@@ -29,6 +30,7 @@ const dashboard = document.getElementById('dashboard')
 const lobbyEl   = document.getElementById('lobby')
 const rolebox   = document.getElementById('rolebox')
 const missed    = document.getElementById('missed')
+const slugform  = document.getElementById('slugform')
 const joinform  = document.getElementById('joinform')
 const joinbtn   = document.getElementById('submit-join')
 const startbtn  = document.getElementById('startbtn')
@@ -42,10 +44,19 @@ if (localStorage.getItem('molecall-device') === null) {
 }
 const DEVICE = localStorage.getItem('molecall-device')
 
+// The SLUG names this page's world: the path segment in molecall.com/slug
+// (the server redirects the bare domain to /main). Every request carries
+// it, so simultaneous games at different slugs never touch.
+const SLUG = location.pathname.slice(1)
+
 // the reveal button is a toggle: press = ready, press again = j/k. The
 // ready-side label lives in the HTML; armed tracks which side we're on.
 const REVEALLABEL = revealbtn.textContent
 let armed = false
+
+// whether this device holds a lobby row, per the last sync -- the context
+// checkboxes consult it to decide whether a change is a live gesture
+let joined = false
 
 // The decode ceremony: at each act boundary within a page view (the deal
 // lands; the reveal completes), the fresh secrets resolve left-to-right
@@ -72,6 +83,23 @@ function decode(el) {
 // the name survives refreshes: prefilled from the last successful join
 const nameField = joinform.elements['name']
 nameField.value = localStorage.getItem('molecall-name') ?? ''
+
+// the context claims survive refreshes too: restored here at load, saved
+// on every change. Pre-join a change just stages what the join will send;
+// once joined (the one if below) it also updates your lobby row live --
+// the location draw doesn't read the rows' claims until the deal, so the
+// boxes stay hot until then.
+const savedclaims =
+  JSON.parse(localStorage.getItem('molecall-contexts') ?? '[]')
+contextFields.forEach(f => { f.checked = savedclaims.includes(f.value) })
+contextFields.forEach(f => f.addEventListener('change', async () => {
+  const contexts = contextFields.filter(x => x.checked).map(x => x.value)
+  localStorage.setItem('molecall-contexts', JSON.stringify(contexts))
+  if (joined) {
+    await postjson('/api/contexts', { device: DEVICE, contexts })
+    sync()
+  }
+}))
 
 // Live validation, tauction-style: JOIN grays until the field holds a
 // usable name (no maxlength -- you can type past the 20-character cap,
@@ -111,7 +139,7 @@ async function postjson(path, obj) {
   const resp = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-    body: JSON.stringify(obj),
+    body: JSON.stringify({ slug: SLUG, ...obj }),
   })
   if (!resp.ok) {
     const r = await resp.json().catch(() => ({}))
@@ -142,7 +170,7 @@ function lobbyrow(p, row, state) {
   x.textContent = '×'
   x.hidden = state.g > 0 // the lobby freezes once the game starts
   x.onclick = async () => {
-    await postjson('/remove', { rid: p.rid })
+    await postjson('/api/remove', { rid: p.rid })
     sync()
   }
   const div = document.createElement('div')
@@ -161,10 +189,12 @@ let lastact = ''
 // Redraw everything from the server's state -- the one render path, run on
 // load, after every gesture, and on a poll so the lobby grows live
 async function sync() {
-  const state = await getjson(`/state?device=${DEVICE}&fresh=${fresh}`)
+  const state =
+    await getjson(`/api/state?device=${DEVICE}&slug=${SLUG}&fresh=${fresh}`)
   fresh = '0'
   const role  = state.role
   const mine  = state.you === null ? null : state.lobby[state.you-1]
+  joined = mine !== null
   const live  = state.g > 0 && !state.revealed // a deal awaiting its reveal
   const startable = mine !== null && state.g === 0 // joined, no deal yet
   const joinable = mine === null && state.g === 0
@@ -176,7 +206,9 @@ async function sync() {
   // bad news)
   const lockedout = mine === null && state.g > 0
   joinform.hidden   = !joinable
-  contextFields.forEach(field => { field.disabled = !joinable })
+  // the context boxes gray only once the game is dealt: until then a
+  // change still counts (see the change listener above)
+  contextFields.forEach(field => { field.disabled = state.g > 0 })
   missed.hidden     = !lockedout
   rolebox.hidden    = lockedout
   // once dealt, the lobby IS the deal, so joined + live means you're in it
@@ -232,6 +264,34 @@ async function sync() {
 sync()
 setInterval(sync, 2000)
 
+// The missed card's escape hatch: hop to the world named in the slug box.
+// The box is live-constrained, tauction-style: the sanitizer rewrites
+// charset only, so an illegal character just never lands (one input
+// listener covers typing and pasting alike), and GO grays while the box
+// is empty. No pattern/required attributes, so the browser's own
+// validation bubbles -- English we don't author -- never speak.
+const slugField = slugform.elements['slug']
+const gobtn = document.getElementById('slug-go')
+const sanSlug = (s) => s.replace(/[^A-Za-z0-9_-]/g, '')
+function validateslug() {
+  const v = sanSlug(slugField.value)
+  if (v !== slugField.value) { slugField.value = v } // rewrite only when
+                              // dirty, else every keystroke jolts the caret
+  gobtn.disabled = v === ''
+}
+slugField.addEventListener('input', validateslug)
+validateslug() // the box starts empty, but derive that like validate() does
+
+slugform.onsubmit = (e) => {
+  e.preventDefault() // no GET submit; the slug becomes the path itself
+  const slug = slugField.value
+  if (slug === '') {
+    alert(typedNoSlug) // a grerror: the gray GO should make this unreachable
+    return
+  }
+  location.assign('/' + slug)
+}
+
 joinform.onsubmit = async function(e) {
   e.preventDefault() // stop form submission from refreshing the page
   const name = nameField.value.trim()
@@ -241,7 +301,7 @@ joinform.onsubmit = async function(e) {
   }
   joinbtn.disabled = true // instantly, so a double-tap can't double-join
   const contexts = new FormData(joinform).getAll('contexts')
-  await postjson('/join', { name, device: DEVICE, contexts })
+  await postjson('/api/join', { name, device: DEVICE, contexts })
   localStorage.setItem('molecall-name', name)
   sync()
 }
@@ -251,18 +311,18 @@ joinform.onsubmit = async function(e) {
 forcelink.onclick = async (e) => {
   e.preventDefault() // it's a link, but its job is a POST
   if (!confirm(forceConfirm)) { return }
-  await postjson('/forcereveal', { device: DEVICE })
+  await postjson('/api/forcereveal', { device: DEVICE })
   sync()
 }
 
 startbtn.onclick = async () => {
   startbtn.disabled = true // instantly, so a double-tap can't deal twice
-  await postjson('/start', { device: DEVICE })
+  await postjson('/api/start', { device: DEVICE })
   sync()
 }
 
 revealbtn.onclick = async () => {
   revealbtn.disabled = true // instantly, so a double-tap can't double-post
-  await postjson(armed ? '/unreveal' : '/reveal', { device: DEVICE })
+  await postjson(armed ? '/api/unreveal' : '/api/reveal', { device: DEVICE })
   sync()
 }

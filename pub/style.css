@@ -382,6 +382,30 @@ li::marker {
   color: var(--phos);
 }
 
+/* the missed card's start-a-new-game form: the card is already the frame,
+   so the generic form chrome (border, padding) comes off, and the slug
+   box rides inline right after the "molecall.com/" label */
+#slugform {
+  border: none;
+  padding: 0;
+  margin: 10px 0 0;
+  max-width: none;
+}
+
+/* the "molecall.com/" + box unit: one unbreakable piece -- it may drop
+   to its own line as a whole, but the box never wraps away from the
+   domain it completes (narrow enough that the unit fits a small phone) */
+.slugunit {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+#slugform input {
+  display: inline-block;
+  width: 6em;
+  margin-bottom: 10px;
+}
+
 img {
   display: block;
   max-width: 100%;

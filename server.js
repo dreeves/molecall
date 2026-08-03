@@ -10,50 +10,72 @@
 // stable server-minted integer, so pruning can never hit the wrong player
 // via a stale index. A player's role is a pure function
 // of (game, seat), so refreshing is always harmless. Roles are secret; the
-// lobby is public. There is no rebinding gesture: /state carries only the
-// requesting device's own role.
+// lobby is public. There is no rebinding gesture: /api/state carries only
+// the requesting device's own role.
 //
 // The game ends with the reveal ceremony, whose result -- the FINALE, the
 // table of who was what -- is ephemeral: each dealt player's device gets it
 // exactly once, everyone else sees a virgin server, and the next join
 // resets the world for real. There is no new-game gesture; you refresh and
 // rejoin. One deal per world, ever.
+//
+// And there are many WORLDS at once: a SLUG -- the path segment in
+// molecall.com/slug, riding as the "slug" field of every API request --
+// names one, and each world runs its own lobby, deal, and finale,
+// independent of every other. The bare domain redirects to /main.
 
 // A CONTEXT is a tag for locations that only make sense to some players.
-// Each lobby row privately carries the boxes checked when it joined; a
-// location is eligible only when every one of its contexts has a claimant.
+// Each lobby row privately carries its player's checked boxes -- sent at
+// join time and replaceable until the deal, which is when the location
+// draw reads them; a location is eligible only when every one of its
+// contexts has a claimant.
 const ll = require('./data/locations.js') // ll.lh is list of location hashes
+const path = require('node:path')
 const CONTEXTS = new Set(ll.lh.flatMap(h => h.contexts ?? []))
-let lobby = []   // {name, device, rid} rows in join order
-let ridseq = 0   // rids are minted from this counter, never reused
-let gam = 0      // game number
-let loc = null   // location hash (fields are "location" (str) and "roles" (arr)
-let spy = -1     // seat of the mole, 1 to dealt.length inclusive
-let dealt = []   // frozen copy of the lobby rows at the moment of the deal
-let readyset = new Set()  // seats that pressed role-reveal for this deal
-let collected = new Set() // devices that already got their one finale look
+let ridseq = 0   // rids are minted from this counter, never reused --
+                 // one sequence shared by every world
 
-// What a fresh server says; also the post-finale illusion (see /state)
+// A legal slug: letters, digits, hyphens, underscores. No dots, so a slug
+// can never name one of pub/'s static files; slashes can't arrive at all,
+// since a slug is a single path segment.
+const SLUGRE = /^[A-Za-z0-9_-]+$/
+
+// One world's entire mutable state, fresh-deploy flavor
+function blankworld() {
+  return {
+    lobby: [],  // {name, device, rid, contexts} rows in join order
+    gam: 0,     // game number
+    loc: null,  // location hash (fields are "location" (str) and "roles" (arr)
+    spy: -1,    // seat of the mole, 1 to dealt.length inclusive
+    dealt: [],  // frozen copy of the lobby rows at the moment of the deal
+    readyset: new Set(),  // seats that pressed role-reveal for this deal
+    collected: new Set(), // devices that already got their one finale look
+  }
+}
+
+const worlds = new Map() // slug -> world
+
+// The world an API request names, minted on first mention: a never-seen
+// slug and a fresh world answer identically, so get-or-create adds no case
+function worldof(slug) {
+  assert(typeof slug === 'string' && SLUGRE.test(slug), 'badslug', { slug })
+  if (!worlds.has(slug)) { worlds.set(slug, blankworld()) }
+  return worlds.get(slug)
+}
+
+// What a fresh server says; also the post-finale illusion (see /api/state)
 const VIRGIN = { g: 0, lobby: [], you: null, revealed: false, role: null }
 
 // Throw the spent world away: back to the fresh-deploy state, no history.
 // (ridseq keeps counting; rids are never reused.)
-function reset() {
-  lobby = []
-  dealt = []
-  readyset = new Set()
-  collected = new Set()
-  gam = 0
-  loc = null
-  spy = -1
-}
+function reset(w) { Object.assign(w, blankworld()) }
 
 // The reveal ceremony: once every dealt player has pressed role-reveal, the
 // roles go public (and the mole finally gets the location). Until then the
 // secrets simply never leave the server -- nothing client-side to unblur.
 // If someone wanders off mid-ceremony, force-reveal is the break-glass move.
-function revealed() {
-  return dealt.length > 0 && readyset.size === dealt.length
+function revealed(w) {
+  return w.dealt.length > 0 && w.readyset.size === w.dealt.length
 }
 
 var express = require('express')
@@ -62,7 +84,12 @@ app.use(express.json())
 
 app.set('trust proxy', true)
 
-app.use(express.static('pub'))
+// index:false so the bare domain falls through to the redirect below; the
+// game page is served per-world by the /:slug route at the bottom
+app.use(express.static('pub', { index: false }))
+
+// The front door: the bare domain is just the "main" world
+app.get('/', (req, resp) => resp.redirect('/main'))
 
 // Anti-postel assert: bad input crashes the request (Express 5 turns a
 // throw into a 500) rather than getting silently fixed up. Refusals are
@@ -76,26 +103,38 @@ function checkdevice(device) {
   assert(typeof device === 'string' && device.length > 0, 'nodevice')
 }
 
-// This device's seat in the deal, or null if it wasn't dealt in
-function seatof(device) {
-  const i = dealt.findIndex(p => p.device === device)
+// Context claims arrive as an array of distinct known tags, or the
+// request dies
+function checkcontexts(contexts) {
+  assert(Array.isArray(contexts), 'badcontexts')
+  assert(contexts.every(c => typeof c === 'string' && CONTEXTS.has(c)),
+         'badcontexts')
+  assert(contexts.length === new Set(contexts).size, 'badcontexts')
+}
+
+// This device's seat in the world's deal, or null if it wasn't dealt in
+function seatof(w, device) {
+  const i = w.dealt.findIndex(p => p.device === device)
   return i === -1 ? null : i+1
 }
 
 // Pick the role for seat i from array ra, assuming they're not the mole
-function pickrole(ra, i) {
+// (who sits at seat spy)
+function pickrole(ra, i, spy) {
   // if the roles are A, B, C and spy is #2 then 3rd player should get role B:
   if (i > spy) { i -= 1 }
   return ra[Math.min(ra.length-1, i-1)] // repeat the last one when we run out
 }
 
-// The role JSON for the given seat: a pure function of (game, seat, revealed).
-// The mole's location stays hidden until the reveal ceremony completes.
-function roleof(seat) {
-  let x = { g: gam, i: seat, n: dealt.length }
-  x.role = seat === spy ? "mole" : pickrole(loc.roles, seat)
-  x.loc = seat === spy && !revealed() ? "That's what you have to find out!"
-                                      : loc.location
+// The role JSON for the given seat: a pure function of (world, seat,
+// revealed). The mole's location stays hidden until the reveal ceremony
+// completes.
+function roleof(w, seat) {
+  let x = { g: w.gam, i: seat, n: w.dealt.length }
+  x.role = seat === w.spy ? "mole" : pickrole(w.loc.roles, seat, w.spy)
+  x.loc = seat === w.spy && !revealed(w)
+    ? "That's what you have to find out!"
+    : w.loc.location
   return x
 }
 
@@ -110,54 +149,72 @@ function roleof(seat) {
 // server were freshly deployed. So a reload always lands on the join
 // screen, and nobody who could still join ever sees roles, names, or any
 // hint a game happened.
-app.get('/state', (req, resp) => {
+app.get('/api/state', (req, resp) => {
   const device = req.query.device
   checkdevice(device)
-  const yourseat = seatof(device)
-  if (revealed() && req.query.fresh === '1') { collected.add(device) }
-  if (revealed() && (yourseat === null || collected.has(device))) {
+  const w = worldof(req.query.slug)
+  const yourseat = seatof(w, device)
+  if (revealed(w) && req.query.fresh === '1') { w.collected.add(device) }
+  if (revealed(w) && (yourseat === null || w.collected.has(device))) {
     return resp.json(VIRGIN)
   }
-  const i = lobby.findIndex(p => p.device === device)
+  const i = w.lobby.findIndex(p => p.device === device)
   // Once dealt, the lobby IS the deal (no joins, no removals until the
   // next world), so row j speaks for seat j+1 and rows don't carry seats
-  resp.json({ g: gam,
-              lobby: lobby.map((p, j) => {
+  resp.json({ g: w.gam,
+              lobby: w.lobby.map((p, j) => {
                 const row = { name: p.name, rid: p.rid,
-                              ready: readyset.has(j+1) }
-                if (revealed()) {
-                  row.role = roleof(j+1).role
-                  row.mole = j+1 === spy
+                              ready: w.readyset.has(j+1) }
+                if (revealed(w)) {
+                  row.role = roleof(w, j+1).role
+                  row.mole = j+1 === w.spy
                 }
                 return row
               }),
               you: i === -1 ? null : i+1,
-              revealed: revealed(),
-              role: yourseat === null ? null : roleof(yourseat) })
+              revealed: revealed(w),
+              role: yourseat === null ? null : roleof(w, yourseat) })
 })
 
 // POST your own name to take a row in the lobby. The name<->device binding
 // happens here and only here.
-app.post('/join', (req, resp) => {
-  const { name, device, contexts } = req.body
+app.post('/api/join', (req, resp) => {
+  const { name, device, contexts, slug } = req.body
   checkdevice(device)
-  assert(Array.isArray(contexts), 'badcontexts')
-  assert(contexts.every(c => typeof c === 'string' && CONTEXTS.has(c)),
-         'badcontexts')
-  assert(contexts.length === new Set(contexts).size, 'badcontexts')
+  const w = worldof(slug)
+  checkcontexts(contexts)
   // A join after the reveal is the next cohort forming: the spent world is
   // discarded entirely -- no history survives a finale
-  if (revealed()) { reset() }
-  assert(gam === 0, 'gameinprogress')
+  if (revealed(w)) { reset(w) }
+  assert(w.gam === 0, 'gameinprogress')
   assert(typeof name === 'string' && name.length > 0, 'badname')
   assert(name === name.trim(), 'paddedname')
   assert(name.length <= 20, 'longname')
-  assert(!lobby.some(p => p.name === name), 'nametaken', { name })
-  assert(!lobby.some(p => p.device === device), 'alreadyjoined')
-  assert(lobby.length < 12, 'lobbyfull')
+  assert(!w.lobby.some(p => p.name === name), 'nametaken', { name })
+  assert(!w.lobby.some(p => p.device === device), 'alreadyjoined')
+  assert(w.lobby.length < 12, 'lobbyfull')
   ridseq += 1
-  lobby.push({ name, device, rid: ridseq, contexts })
-  console.log(`lobby: ${name} joined (${lobby.length} present)`)
+  w.lobby.push({ name, device, rid: ridseq, contexts })
+  console.log(`[${slug}] lobby: ${name} joined (${w.lobby.length} present)`)
+  resp.json(null)
+})
+
+// POST from a joined device to replace its row's context claims -- a
+// change of heart is fine any time until the deal, which is when the
+// location draw reads the rows' claims. The row object is replaced, not
+// mutated, preserving the invariant that lets the deal freeze rows by
+// shallow copy.
+app.post('/api/contexts', (req, resp) => {
+  const { device, contexts, slug } = req.body
+  checkdevice(device)
+  const w = worldof(slug)
+  checkcontexts(contexts)
+  assert(w.gam === 0, 'contextsfrozen')
+  const i = w.lobby.findIndex(p => p.device === device)
+  assert(i !== -1, 'notjoined')
+  w.lobby[i] = { ...w.lobby[i], contexts }
+  console.log(`[${slug}] lobby: ${w.lobby[i].name} now claims ` +
+              `[${contexts}]`)
   resp.json(null)
 })
 
@@ -165,42 +222,46 @@ app.post('/join', (req, resp) => {
 // itself: any device may remove any row (it's how a phone that lost its
 // uuid clears its own ghost). Only before the deal, though: once the game
 // starts the lobby freezes until the next world.
-app.post('/remove', (req, resp) => {
-  const rid = req.body.rid
-  assert(gam === 0, 'lobbyfrozen')
-  const i = lobby.findIndex(p => p.rid === rid)
+app.post('/api/remove', (req, resp) => {
+  const { rid, slug } = req.body
+  const w = worldof(slug)
+  assert(w.gam === 0, 'lobbyfrozen')
+  const i = w.lobby.findIndex(p => p.rid === rid)
   assert(i !== -1, 'norow', { rid })
-  const gone = lobby.splice(i, 1)[0]
-  console.log(`lobby: ${gone.name} removed (${lobby.length} present)`)
+  const gone = w.lobby.splice(i, 1)[0]
+  console.log(`[${slug}] lobby: ${gone.name} removed ` +
+              `(${w.lobby.length} present)`)
   resp.json(null)
 })
 
 // POST from a dealt-in device to announce readiness for the role-reveal
-app.post('/reveal', (req, resp) => {
-  const device = req.body.device
+app.post('/api/reveal', (req, resp) => {
+  const { device, slug } = req.body
   checkdevice(device)
-  const seat = seatof(device)
+  const w = worldof(slug)
+  const seat = seatof(w, device)
   assert(seat !== null, 'notdealt')
-  assert(!readyset.has(seat), 'alreadyready')
-  readyset.add(seat)
+  assert(!w.readyset.has(seat), 'alreadyready')
+  w.readyset.add(seat)
   console.log(
-    `game ${gam}: seat ${seat} ready to reveal ` +
-    `(${readyset.size}/${dealt.length})`)
+    `[${slug}] game ${w.gam}: seat ${seat} ready to reveal ` +
+    `(${w.readyset.size}/${w.dealt.length})`)
   resp.json(null)
 })
 
 // POST from a dealt-in device to take back its role-reveal press -- a
 // change of heart is fine any time up until the actual reveal
-app.post('/unreveal', (req, resp) => {
-  const device = req.body.device
+app.post('/api/unreveal', (req, resp) => {
+  const { device, slug } = req.body
   checkdevice(device)
-  const seat = seatof(device)
+  const w = worldof(slug)
+  const seat = seatof(w, device)
   assert(seat !== null, 'notdealt')
-  assert(!revealed(), 'toolate')
-  assert(readyset.has(seat), 'nopress')
-  readyset.delete(seat)
-  console.log(`game ${gam}: seat ${seat} had a change of heart `
-            + `(${readyset.size}/${dealt.length})`)
+  assert(!revealed(w), 'toolate')
+  assert(w.readyset.has(seat), 'nopress')
+  w.readyset.delete(seat)
+  console.log(`[${slug}] game ${w.gam}: seat ${seat} had a change of heart `
+            + `(${w.readyset.size}/${w.dealt.length})`)
   resp.json(null)
 })
 
@@ -212,32 +273,44 @@ app.post('/unreveal', (req, resp) => {
 // world for eternity. A spoiler if pressed prematurely (the instructions
 // say as much); the confirm dialog and the honor system are the only
 // guards, same as everything else here.
-app.post('/forcereveal', (req, resp) => {
-  const device = req.body.device
+app.post('/api/forcereveal', (req, resp) => {
+  const { device, slug } = req.body
   checkdevice(device)
-  assert(gam > 0, 'nogame')
-  assert(!revealed(), 'alreadyrevealed')
-  readyset = new Set(dealt.map(p => seatof(p.device)))
-  console.log(`game ${gam}: FORCE-REVEAL`)
+  const w = worldof(slug)
+  assert(w.gam > 0, 'nogame')
+  assert(!revealed(w), 'alreadyrevealed')
+  w.readyset = new Set(w.dealt.map(p => seatof(w, p.device)))
+  console.log(`[${slug}] game ${w.gam}: FORCE-REVEAL`)
   resp.json(null)
 })
 
 // POST from any joined device to deal a new game to the current lobby
-app.post('/start', (req, resp) => {
-  const device = req.body.device
+app.post('/api/start', (req, resp) => {
+  const { device, slug } = req.body
   checkdevice(device)
-  assert(lobby.some(p => p.device === device), 'notjoined')
-  assert(gam === 0, 'onedeal') // one deal per world; rejoin after the reveal
-  dealt = lobby.slice() // rows are never mutated, so a shallow copy freezes them
-  gam += 1 // the one and only deal of this world
-  spy = Math.floor(Math.random() * dealt.length)+1 // pick the mole!
-  const contexts = new Set(dealt.flatMap(p => p.contexts))
+  const w = worldof(slug)
+  assert(w.lobby.some(p => p.device === device), 'notjoined')
+  assert(w.gam === 0, 'onedeal') // one deal per world; rejoin after the reveal
+  w.dealt = w.lobby.slice() // rows are never mutated: a shallow copy freezes them
+  w.gam += 1 // the one and only deal of this world
+  w.spy = Math.floor(Math.random() * w.dealt.length)+1 // pick the mole!
+  const contexts = new Set(w.dealt.flatMap(p => p.contexts))
   const locations = ll.lh.filter(h =>
     (h.contexts ?? []).every(c => contexts.has(c)))
-  loc = locations[Math.floor(Math.random() * locations.length)] // random location
+  w.loc = locations[Math.floor(Math.random() * locations.length)] // random location
   console.log('-'.repeat(80))
-  console.log(`NEW GAME ${gam} @ ${loc.location} of ${locations.length} locations`)
+  console.log(`[${slug}] NEW GAME ${w.gam} @ ${w.loc.location} of ` +
+              `${locations.length} locations`)
   resp.json(null)
+})
+
+// GET /anything: that slug's game page -- the same page for every world;
+// the client reads its slug back out of location.pathname. This route
+// sits below every /api route and above the error handler; two-segment
+// paths match nothing and 404.
+app.get('/:slug', (req, resp) => {
+  assert(SLUGRE.test(req.params.slug), 'badslug', { slug: req.params.slug })
+  resp.sendFile(path.join(__dirname, 'pub', 'index.html'))
 })
 
 // Refusals travel to the client as {code, ...args} JSON so the alert can

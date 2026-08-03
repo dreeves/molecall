@@ -2,6 +2,7 @@ Hosted at https://molecall.com via Render.com
 
 CHANGELOG
 
+2026.08.03 Multiple rooms for simultaneous games
 2026.08.02 Fable up-spruces it
 2025.06.25 Added an AI image
 2025.06.24 Put it on GitHub
@@ -19,16 +20,19 @@ Let's try 3 cursor blinking states:
 1. Blink normally when exactly one person has clicked role-reveal, so you're one multiple people being waited on.
 2. Blink fast when everyone has clicked role-reveal except you.
 
+Checkboxes to exclude locations from the set we sample from when choosing a location.
+The idea is that, unless someone has joined the game with the checkmark for context X checked, locations that are marked as having context X will be excluded.
+
+Redirect molecall.com to molecall.com/main.
+Any URL like molecall.com/slug should be a distinct game and everyone hitting that URL should have everything work exactly like it does now. 
+In the "Game in progress and you missed it!" box, add "Start a new game at molecall.com/_____" with a box that lets you type a slug and button that says "Go".
+
+Only disable the context checkboxes once the location has been chosen.
+And the boxes should start unchecked but keep the checkbox state in localstorage.
+
 Next:
 
-1. See the TODOs in index.html and the "contexts" field in the locations database. 
-Implement the checkboxes and the logic to exclude locations from the set we sample from when choosing a location.
-The idea is that, unless someone has joined the game with the checkmark for context X checked, locations that marked as having context X will be excluded.
+Only allow force-reveal by someone playing in the current game.
+If it happens, prepend "Game aborted by $NAME:" right above the participant table.
 
-2. Idea for the best of both worlds for the simplicity of just going to molecall.com and playing vs allowing simultaneous games:
-
-First, redirect molecall.com to molecall.com/main
-
-Next, any URL like molecall.com/slug should be a distinct game and everyone hitting that URL should have everything work exactly like it does now. 
-
-Finally, in the "Game in progress and you missed it!" box, add "Start a new game at molecall.com/_____" with a box that lets you type a slug and button that says "Go".
+For fallbackRefusal can we get one that's specific to the case of hitting Join a split second too late?

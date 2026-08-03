@@ -50,7 +50,13 @@
 
 <div id="dashboard" style="display:none">
 <div id="lobby"></div>
-<p id="missed">Game in progress and you missed it!</p>
+<div id="missed">Game in progress and you missed it!
+<form id="slugform" autocomplete="off">
+<label for="slugfield">Start a new game at <span class="slugunit">molecall.com/<input
+       id="slugfield" name="slug" type="text"></span></label>
+<button class="button" type="submit" id="slug-go">Go</button>
+</form>
+</div>
 <form id="joinform" autocomplete="off">
 <div id="namewrap">
 <div id="namemirror" aria-hidden="true"></div>
@@ -172,7 +178,7 @@ Made by the Soule-Reeves family based on the game Spyfall.
 Originally made around 2016-2018, with updates through 2026.<br>
 <a href="/sourcery.html">sourcery</a>
 <span class="sep">·</span>
-version 2026.08.03-b
+version 2026.08.03-f
 </footer>
 
 </body>

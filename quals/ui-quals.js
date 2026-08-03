@@ -232,7 +232,8 @@ async function main() {
   // Replicata: inspect both TO-DO replacements, check only Beeminder, type a
   // valid name, intercept the join POST, and submit the real form handler.
   // Expectata: the controls are checkboxes with the database's exact context
-  // values; the payload includes the checked value and excludes the other.
+  // values; the payload includes the checked value, excludes the other, and
+  // names this page's world (the slug the redirect landed us on).
   {
     const r = await evl(`(() => {
       const boxes = [...document.querySelectorAll('input[name="contexts"]')]
@@ -241,7 +242,7 @@ async function main() {
       let body = null
       const realfetch = window.fetch
       window.fetch = (path, options) => {
-        if (path === '/join') {
+        if (path === '/api/join') {
           body = JSON.parse(options.body)
           return new Promise(() => {})
         }
@@ -255,6 +256,7 @@ async function main() {
     assert.deepEqual(r.types, ['checkbox', 'checkbox'])
     assert.deepEqual(r.values, ['beeminder', 'soule-reeves'])
     assert.deepEqual(r.body.contexts, ['beeminder'])
+    assert.equal(r.body.slug, 'main')
   }
 
   // --------------------------------------------------------------------------
@@ -271,6 +273,159 @@ async function main() {
       { parent: 'LABEL', wrap: 'nowrap' },
       { parent: 'LABEL', wrap: 'nowrap' },
     ])
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual U9: The bare domain lands on /main. The page was navigated to /,
+  // so by now the server's redirect must have carried it to the main
+  // world's URL, where the client scopes every request by pathname.
+  // Replicata: read location.pathname after the initial navigation to /.
+  // Expectata: /main.
+  {
+    assert.equal(await evl('location.pathname'), '/main')
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual U10: The missed card's start-a-new-game form (dreev's exact
+  // copy): "Start a new game at molecall.com/" + a slug box + a Go
+  // button, inside #missed so the card's one visibility toggle governs
+  // all of it. The box is live-constrained, tauction-style: an illegal
+  // character just never lands, GO grays while the box is empty, and --
+  // with no pattern/required attributes -- the browser's own validation
+  // bubbles ("Please match the requested format") can never speak their
+  // English. The "molecall.com/" + box unit never splits across lines.
+  // Replicata: inspect the form; poke an illegal slug and then nothing;
+  // submit a legal one.
+  // Expectata: exact copy and structure; 'no spaces!' lands as
+  // 'nospaces' with GO hot; empty grays GO; 'moleville' lands the
+  // browser on /moleville.
+  {
+    const r = await evl(`(() => {
+      const m = document.getElementById('missed')
+      const f = document.getElementById('slugform')
+      const input = f.querySelector('input')
+      const go = document.getElementById('slug-go')
+      const unit = f.querySelector('.slugunit')
+      const poke = (v) => { input.value = v
+                            input.dispatchEvent(new Event('input')) }
+      poke('no spaces!')
+      const dirty = { val: input.value, gray: go.disabled }
+      poke('')
+      const blank = { val: input.value, gray: go.disabled }
+      return {
+        inmissed: m.contains(f),
+        badnews: m.childNodes[0].textContent.trim(),
+        label: f.querySelector('label').textContent,
+        labeled: f.querySelector('label').htmlFor === input.id,
+        mute: !input.hasAttribute('pattern') && !input.required,
+        oneline: getComputedStyle(unit).whiteSpace === 'nowrap'
+                 && unit.textContent === 'molecall.com/'
+                 && unit.contains(input),
+        dirty, blank,
+        go: go.textContent,
+      }
+    })()`)
+    assert.equal(r.inmissed, true)
+    assert.equal(r.badnews, 'Game in progress and you missed it!')
+    assert.equal(r.label, 'Start a new game at molecall.com/')
+    assert.equal(r.labeled, true)
+    assert.equal(r.mute, true) // nothing for the native bubble to enforce
+    assert.equal(r.oneline, true)
+    assert.deepEqual(r.dirty, { val: 'nospaces', gray: false })
+    assert.deepEqual(r.blank, { val: '', gray: true })
+    assert.equal(r.go, 'Go')
+
+    const nav = waitFor('Page.loadEventFired')
+    await evl(`(() => {
+      const f = document.getElementById('slugform')
+      f.querySelector('input').value = 'moleville'
+      f.requestSubmit()
+    })()`)
+    await nav
+    assert.equal(await evl('location.pathname'), '/moleville')
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual U11: Context claims stay hot until the deal and survive
+  // refreshes. (The reported bug: the boxes grayed out the moment you
+  // joined, though the location draw doesn't read claims until start.)
+  // Replicata: on the page U10 landed on, check soule-reeves for real (a
+  // change event, not just .checked); navigate to a fresh world; join
+  // there; change claims post-join with the fetch intercepted; then
+  // start the game.
+  // Expectata: the pre-join change writes localStorage and POSTs nothing
+  // (local staging only); the fresh page restores the box; after joining
+  // the boxes stay enabled and a change POSTs the full new claims to
+  // /api/contexts, world and device included; the deal finally grays
+  // them.
+  {
+    const r1 = await evl(`(() => {
+      let posted = false
+      const realfetch = window.fetch
+      window.fetch = (path, options) => {
+        if (path === '/api/contexts') {
+          posted = true
+          return new Promise(() => {})
+        }
+        return realfetch(path, options)
+      }
+      const box = [...document.querySelectorAll('input[name="contexts"]')]
+        .find(x => x.value === 'soule-reeves')
+      box.checked = true
+      box.dispatchEvent(new Event('change'))
+      window.fetch = realfetch
+      return { saved: localStorage.getItem('molecall-contexts'), posted }
+    })()`)
+    assert.equal(r1.saved, '["soule-reeves"]')
+    assert.equal(r1.posted, false)
+
+    const loaded = waitFor('Page.loadEventFired')
+    await send('Page.navigate', { url: base + '/clawsqual' }, sessionId)
+    await loaded
+    await new Promise((r) => setTimeout(r, 600)) // font + first sync
+
+    const restored = await evl(`[...document.querySelectorAll(
+      'input[name="contexts"]')].filter(x => x.checked).map(x => x.value)`)
+    assert.deepEqual(restored, ['soule-reeves'])
+
+    await evl(`(() => {
+      document.querySelector('#namewrap input').value = 'Claimant'
+      document.getElementById('joinform').requestSubmit()
+    })()`)
+    await new Promise((r) => setTimeout(r, 500)) // join POST + sync
+    const r3 = await evl(`(() => ({
+      formyielded: document.getElementById('joinform').hidden,
+      hot: [...document.querySelectorAll('input[name="contexts"]')]
+        .every(x => !x.disabled),
+    }))()`)
+    assert.equal(r3.formyielded, true) // we're in the lobby
+    assert.equal(r3.hot, true)         // and the boxes are still live
+
+    const r4 = await evl(`(() => {
+      let body = null
+      const realfetch = window.fetch
+      window.fetch = (path, options) => {
+        if (path === '/api/contexts') {
+          body = JSON.parse(options.body)
+          return new Promise(() => {})
+        }
+        return realfetch(path, options)
+      }
+      const box = [...document.querySelectorAll('input[name="contexts"]')]
+        .find(x => x.value === 'beeminder')
+      box.checked = true
+      box.dispatchEvent(new Event('change'))
+      window.fetch = realfetch
+      return { body, device: localStorage.getItem('molecall-device') }
+    })()`)
+    assert.equal(r4.body.slug, 'clawsqual')
+    assert.equal(r4.body.device, r4.device)
+    assert.deepEqual(r4.body.contexts.sort(), ['beeminder', 'soule-reeves'])
+
+    await evl(`document.getElementById('startbtn').click()`)
+    await new Promise((r) => setTimeout(r, 500)) // start POST + sync
+    assert.equal(await evl(`[...document.querySelectorAll(
+      'input[name="contexts"]')].every(x => x.disabled)`), true)
   }
 
   chrome.kill()

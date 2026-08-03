@@ -15,6 +15,12 @@
 // join actually resets the world. There is no new-game gesture: you refresh
 // and rejoin.
 //
+// Worlds: every API request names a WORLD by its SLUG -- the path segment
+// in molecall.com/slug, riding as the "slug" field (query for GETs, body
+// for POSTs). Distinct slugs are fully independent games. The bare domain
+// redirects to /main, and the helpers below default to the main world,
+// taking an optional trailing slug for the multi-world quals.
+//
 // Every qual boots its own pristine server, so each replicata stands alone.
 
 'use strict'
@@ -52,17 +58,24 @@ async function post(path, obj) {
     ? await r.json() : null
   return { status: r.status, body }
 }
-const state   = (dev)       => get(`/state?device=${dev}`)
+const state   = (dev, slug = 'main') =>
+  get(`/api/state?device=${dev}&slug=${slug}`)
 // What the first sync after a page load sends (see client.js): the moment
 // a player's look at the finale expires
-const load    = (dev)       => get(`/state?device=${dev}&fresh=1`)
-const join    = (name, dev, contexts = []) =>
-  post('/join', { name, device: dev, contexts })
-const remove  = (rid)       => post('/remove', { rid })
-const start   = (dev)       => post('/start', { device: dev })
-const reveal   = (dev)      => post('/reveal', { device: dev })
-const unreveal = (dev)      => post('/unreveal', { device: dev })
-const force    = (dev)      => post('/forcereveal', { device: dev })
+const load    = (dev, slug = 'main') =>
+  get(`/api/state?device=${dev}&slug=${slug}&fresh=1`)
+const join    = (name, dev, contexts = [], slug = 'main') =>
+  post('/api/join', { name, device: dev, contexts, slug })
+const remove  = (rid, slug = 'main') => post('/api/remove', { rid, slug })
+const start   = (dev, slug = 'main') => post('/api/start', { device: dev, slug })
+const reveal   = (dev, slug = 'main') =>
+  post('/api/reveal', { device: dev, slug })
+const unreveal = (dev, slug = 'main') =>
+  post('/api/unreveal', { device: dev, slug })
+const force    = (dev, slug = 'main') =>
+  post('/api/forcereveal', { device: dev, slug })
+const claim    = (dev, contexts, slug = 'main') =>
+  post('/api/contexts', { device: dev, contexts, slug })
 // The requesting device's own role object, or null
 const roleof  = async (dev) => (await state(dev)).body.role
 
@@ -385,45 +398,69 @@ async function main() {
 
   // --------------------------------------------------------------------------
   // Qual 16: Garbage in, 500 out (anti-postel: fail loudly, never fix up).
-  // Replicata: malformed requests of every stripe.
-  // Expectata: HTTP 500 for each; no silent coercion. And /getrole is gone
-  // (its job merged into /state), so it 404s.
+  // Replicata: malformed requests of every stripe -- each carrying a legal
+  // slug so it trips exactly the check it's named for, plus a batch of
+  // missing/malformed slugs. Expectata: HTTP 500 for each; no silent
+  // coercion. And /api/getrole is gone (its job merged into /api/state),
+  // so it 404s.
   {
     boot()
-    assert.equal((await post('/join', { name: 'Nemo', device: 'z' })).status,
-                 500)
-    assert.equal((await post('/join', {
+    const j = (extra) => post('/api/join', { slug: 'main', ...extra })
+    assert.equal((await j({ name: 'Nemo', device: 'z' })).status, 500)
+    assert.equal((await j({
       name: 'Nemo', device: 'z', contexts: 'beeminder',
     })).status, 500)
-    assert.equal((await post('/join', {
+    assert.equal((await j({
       name: 'Nemo', device: 'z', contexts: ['unknown'],
     })).status, 500)
-    assert.equal((await post('/join', {
+    assert.equal((await j({
       name: 'Nemo', device: 'z', contexts: ['beeminder', 'beeminder'],
     })).status, 500)
-    assert.equal((await post('/join', {
+    assert.equal((await j({
       name: 'Nemo', device: 'z', contexts: [42],
     })).status, 500)
-    assert.equal((await post('/join', { name: '', device: 'z' })).status, 500)
-    assert.equal((await post('/join', { name: '  ', device: 'z' })).status, 500)
-    assert.equal((await post('/join', { name: ' pad ', device: 'z' })).status,
+    assert.equal((await j({ name: '', device: 'z' })).status, 500)
+    assert.equal((await j({ name: '  ', device: 'z' })).status, 500)
+    assert.equal((await j({ name: ' pad ', device: 'z' })).status, 500)
+    assert.equal((await j({ name: 'x'.repeat(21), device: 'z' })).status, 500)
+    assert.equal((await j({ name: 42, device: 'z' })).status, 500)
+    assert.equal((await j({ name: 'Nemo' })).status, 500)
+    assert.equal((await post('/api/remove', { rid: 0, slug: 'main' })).status,
                  500)
-    assert.equal((await post('/join', { name: 'x'.repeat(21), device: 'z' }))
+    assert.equal((await post('/api/remove', { rid: 999999, slug: 'main' }))
                  .status, 500)
-    assert.equal((await post('/join', { name: 42, device: 'z' })).status, 500)
-    assert.equal((await post('/join', { name: 'Nemo' })).status, 500)
-    assert.equal((await post('/remove', { rid: 0 })).status, 500)
-    assert.equal((await post('/remove', { rid: 999999 })).status, 500)
-    assert.equal((await post('/remove', { rid: 1.5 })).status, 500)
-    assert.equal((await post('/remove', {})).status, 500)
-    assert.equal((await post('/start', {})).status, 500)
-    assert.equal((await post('/reveal', {})).status, 500)
-    assert.equal((await post('/reveal', { device: 'driveby' })).status, 500)
-    assert.equal((await post('/unreveal', {})).status, 500)
-    assert.equal((await post('/unreveal', { device: 'driveby' })).status, 500)
-    assert.equal((await post('/forcereveal', {})).status, 500)
-    assert.equal((await get('/state')).status, 500)
-    assert.equal((await get('/getrole?device=z')).status, 404)
+    assert.equal((await post('/api/remove', { rid: 1.5, slug: 'main' }))
+                 .status, 500)
+    assert.equal((await post('/api/remove', { slug: 'main' })).status, 500)
+    assert.equal((await post('/api/start', { slug: 'main' })).status, 500)
+    assert.equal((await post('/api/reveal', { slug: 'main' })).status, 500)
+    assert.equal((await post('/api/reveal', {
+      device: 'driveby', slug: 'main',
+    })).status, 500)
+    assert.equal((await post('/api/unreveal', { slug: 'main' })).status, 500)
+    assert.equal((await post('/api/unreveal', {
+      device: 'driveby', slug: 'main',
+    })).status, 500)
+    assert.equal((await post('/api/forcereveal', { slug: 'main' })).status,
+                 500)
+    assert.equal((await post('/api/contexts', { slug: 'main' })).status, 500)
+    assert.equal((await post('/api/contexts', {
+      device: 'z', contexts: ['beeminder'],
+    })).status, 500)
+    assert.equal((await get('/api/state?slug=main')).status, 500)
+    // slugs: absent, empty, and every illegal shape refuse loudly
+    assert.equal((await get('/api/state?device=z')).status, 500)
+    assert.equal((await get('/api/state?device=z&slug=')).status, 500)
+    assert.equal((await get('/api/state?device=z&slug=no%20spaces')).status,
+                 500)
+    assert.equal((await get('/api/state?device=z&slug=no.dots')).status, 500)
+    assert.equal((await post('/api/join', {
+      name: 'Nemo', device: 'z', contexts: [],
+    })).status, 500)
+    assert.equal((await post('/api/join', {
+      name: 'Nemo', device: 'z', contexts: [], slug: 42,
+    })).status, 500)
+    assert.equal((await get('/api/getrole?device=z')).status, 404)
   }
 
   // --------------------------------------------------------------------------
@@ -579,14 +616,15 @@ async function main() {
   // should be. One sweep per state, knocking on every door.
   // Replicata: drive one world FRESH -> LIVE -> SPENT, trying everything
   // at each stop.
-  // Expectata: FRESH allows join/remove/start and refuses the reveal
-  // family; LIVE allows only the reveal family for players -- and
-  // force-reveal for anyone at all; SPENT refuses everything except the
-  // join that begins the next world.
+  // Expectata: FRESH allows join/remove/start and context claims and
+  // refuses the reveal family; LIVE allows only the reveal family for
+  // players -- and force-reveal for anyone at all; SPENT refuses
+  // everything except the join that begins the next world.
   {
     boot()
-    // FRESH: join/remove/start legal, reveal family not
+    // FRESH: join/remove/start/claims legal, reveal family not
     await crew(['A', 'a'], ['B', 'b'])
+    assert.equal((await claim('a', ['beeminder'])).status, 200)
     assert.equal((await reveal('a')).status, 500)
     assert.equal((await unreveal('a')).status, 500)
     assert.equal((await force('a')).status, 500)
@@ -598,6 +636,7 @@ async function main() {
     assert.equal((await join('D', 'd')).status, 500)
     assert.equal((await remove(ridof((await state('a')).body, 'B'))).status,
                  500)
+    assert.equal((await claim('a', ['beeminder'])).status, 500)
     assert.equal((await start('a')).status, 500)
     assert.equal((await reveal('a')).status, 200)
     assert.equal((await unreveal('a')).status, 200)
@@ -607,6 +646,7 @@ async function main() {
     // SPENT: everything refused except the world-resetting join
     assert.equal((await remove(1)).status, 500)
     assert.equal((await start('a')).status, 500)
+    assert.equal((await claim('a', ['beeminder'])).status, 500)
     assert.equal((await reveal('a')).status, 500)
     assert.equal((await unreveal('a')).status, 500)
     assert.equal((await force('a')).status, 500)
@@ -672,9 +712,13 @@ async function main() {
   {
     boot()
     await crew(['Danny', 'alice'])
-    assert.equal((await post('/join', {
+    assert.equal((await post('/api/join', {
       name: 'Bad Context', device: 'bad', contexts: ['unknown'],
+      slug: 'main',
     })).body.code, 'badcontexts')
+    assert.equal((await post('/api/join', {
+      name: 'Nemo', device: 'z', contexts: [], slug: 'sp ace',
+    })).body.code, 'badslug')
     assert.equal((await join('Danny', 'imposter')).body.code, 'nametaken')
     assert.equal((await join('Danny', 'imposter')).body.name, 'Danny')
     assert.equal((await join('Zeb', 'alice')).body.code, 'alreadyjoined')
@@ -771,6 +815,105 @@ async function main() {
     } finally {
       assert.equal(ll.lh.pop(), fixture)
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 28: The front door redirects. molecall.com is just the "main"
+  // world, so hitting / must land you at /main.
+  // Replicata: GET / without following redirects.
+  // Expectata: a 302 pointing at /main.
+  {
+    boot()
+    const r = await fetch(base + '/', { redirect: 'manual' })
+    assert.equal(r.status, 302)
+    assert.equal(r.headers.get('location'), '/main')
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 29: Any legal slug serves the game page; garbage paths refuse.
+  // Replicata: GET a never-mentioned slug, a dotted slug, a two-segment
+  // path.
+  // Expectata: the game page (HTML naming MoleCall) for the legal slug;
+  // 500 for the dotted one (anti-postel, badslug); 404 for the deep path.
+  // And a mere page visit doesn't create a world: /api/state on that slug
+  // still answers virgin.
+  {
+    boot()
+    const r = await fetch(base + '/aardvark')
+    assert.equal(r.status, 200)
+    assert.match(r.headers.get('content-type'), /html/)
+    assert.match(await r.text(), /MoleCall/)
+    assert.equal((await fetch(base + '/no.dots')).status, 500)
+    assert.equal((await fetch(base + '/foo/bar')).status, 404)
+    assert.deepEqual((await state('nosy', 'aardvark')).body, VIRGIN)
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 30: Distinct slugs are distinct worlds -- simultaneous games.
+  // Replicata: Danny (device alice) joins main; the same name and device
+  // joins attic too; main deals; Bee joins attic mid-main-game; attic
+  // deals, runs its whole reveal ceremony, and resets via a fresh join --
+  // all while main's game hangs mid-ceremony, untouched.
+  // Expectata: each world sees only its own lobby, deal, and finale, and
+  // nothing done in one ever shows up in the other.
+  {
+    boot()
+    await crew(['Danny', 'alice'])
+    assert.deepEqual((await state('alice', 'attic')).body, VIRGIN)
+    assert.equal((await join('Danny', 'alice', [], 'attic')).status, 200)
+    await start('alice')
+    assert.equal((await state('alice')).body.g, 1)
+    assert.equal((await state('alice', 'attic')).body.g, 0)
+    assert.equal((await join('Bee', 'bob', [], 'attic')).status, 200)
+    assert.deepEqual(names((await state('alice', 'attic')).body),
+                     ['Danny', 'Bee'])
+    assert.deepEqual(names((await state('alice')).body), ['Danny'])
+    assert.equal((await start('bob', 'attic')).status, 200)
+    await reveal('alice', 'attic')
+    await reveal('bob', 'attic')
+    assert.equal((await state('bob', 'attic')).body.revealed, true)
+    assert.equal((await state('alice')).body.revealed, false)
+    assert.equal((await join('Cee', 'carol', [], 'attic')).status, 200)
+    assert.equal((await state('carol', 'attic')).body.g, 0)
+    assert.equal((await state('alice')).body.g, 1) // main's game still on
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 31: Context claims stay live until the deal. (The reported bug:
+  // the checkboxes grayed out at join, but the location draw doesn't read
+  // claims until start, so committing them that early is wrong.)
+  // Replicata: two context-free players join and Danny claims beeminder
+  // post-join; then, in a fresh world, Danny joins WITH beeminder and
+  // disclaims it post-join. Each deal is rigged at the tell-tale index.
+  // Expectata: the post-join claim admits the beeminder location; the
+  // post-join disclaim excludes it (only the 59 public locations remain).
+  {
+    boot()
+    await crew(['Danny', 'alice'], ['Bee', 'bob'])
+    assert.equal((await claim('alice', ['beeminder'])).status, 200)
+    assert.deepEqual((await locationat(10.5 / 61)).contexts, ['beeminder'])
+
+    boot()
+    await crew(['Danny', 'alice', ['beeminder']], ['Bee', 'bob'])
+    assert.equal((await claim('alice', [])).status, 200)
+    assert.equal((await locationat(10.5 / 59)).contexts, undefined)
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual 32: The claims gesture knows its place, by code.
+  // Replicata: a bystander claims; a joined player claims garbage; the
+  // game starts and a dealt player claims.
+  // Expectata: notjoined, badcontexts (twice), contextsfrozen.
+  {
+    boot()
+    await crew(['Danny', 'alice'])
+    assert.equal((await claim('bystander', ['beeminder'])).body.code,
+                 'notjoined')
+    assert.equal((await claim('alice', ['bogus'])).body.code, 'badcontexts')
+    assert.equal((await claim('alice', 'beeminder')).body.code, 'badcontexts')
+    await start('alice')
+    assert.equal((await claim('alice', ['beeminder'])).body.code,
+                 'contextsfrozen')
   }
 
   for (const srv of servers) { srv.close() }

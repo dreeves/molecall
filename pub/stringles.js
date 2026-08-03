@@ -8,16 +8,16 @@
 // table at the bottom turns them into copy. The quals assert codes, never
 // copy, so edits here never break them.
 
-// Somehow you joined with the empty string as your name?
-const typedNothing = 'ERROR1002: type your name first'
-// The row status while a player waits for others to reveal
+// The row status line while a player waits for others to reveal
 const readyCopy = 'ready to reveal'
-// Toggle the role-reveal button back, if you pressed it by accident
-const jkCopy = 'j/k not ready to reveal'
+// Buttoncopy for toggling the role-reveal button, if you pressed it by accident
+const jkCopy = `j/k not ready to reveal`
 // The force-reveal confirmation
-const forceConfirm = 'This kills the current game. Are you sure?'
-// The readout's blank value: the game hasn't dealt you anything yet
-const blankMark = '—'
+const forceConfirm = `This kills the current game. Are you sure?`
+const blankMark = '――' // eg, "location: --, role: --" etc
+
+const typedNothing = `ERROR1002: You managed to submit a blank name?`
+const typedNoSlug = `ERROR1003: You managed to submit a blank slug?`
 
 // The fallback for refusals bearing no code -- network burps, true bugs
 const fallbackRefusal = 
@@ -28,6 +28,7 @@ const fallbackRefusal =
 const refusalCopy = {
 nametaken:       (r) => `The name "${r.name}" is already taken`,
 lobbyfull:       (r) => `This game has reached its 12-player cap`,
+contextsfrozen:  (r) => `Oops, game started, too late to change that checkbox`,
 nodevice:        (r) => `ERROR738: Mystery machine! No UUID? Are you using a real browser?`,
 gameinprogress:  (r) => `ERROR739: Tried to join while a game is running?`,
 badname:         (r) => `ERROR740: Name "${r.name}" is invalid`,
@@ -45,4 +46,5 @@ alreadyrevealed: (r) => `ERROR751: The roles are already revealed`,
 notjoined:       (r) => `ERROR752: You're trying to start a game you're not in?`,
 onedeal:         (r) => `ERROR753: The game has already started?`,
 badcontexts:     (r) => `ERROR754: Unknown context checkbox?`,
+badslug:         (r) => `ERROR755: Invalid URL slug "${r.slug}"`,
 }
