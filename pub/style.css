@@ -68,9 +68,12 @@ body::before {
   @keyframes crt-on {
     from { filter: brightness(2.4); }
   }
-  /* the cursor blinks only when the whole table is waiting on YOU to press
-     role-reveal (see client.js) */
-  .waiting h1::after { animation: blink 1.1s steps(1) infinite; }
+  /* the cursor blinks 3 times at page load ("system ready"), then holds;
+     while the whole table waits on YOU to press role-reveal (see
+     client.js) the waiting class widens the SAME animation to infinite,
+     so toggling it never restarts the blink from scratch */
+  h1::after { animation: blink 1.1s steps(1) 3; }
+  .waiting h1::after { animation-iteration-count: infinite; }
   @keyframes blink {
     50% { opacity: 0; }
   }
@@ -362,6 +365,24 @@ img {
   border: 2px solid var(--dark);
   filter: grayscale(1) sepia(1) hue-rotate(55deg) saturate(2.6)
           brightness(0.9) contrast(1.15);
+}
+
+/* the AI-art frame: the disclosure rides the image's bottom-right corner
+   in bright red -- the span is a SIBLING of the img, outside its
+   green-wash filter, so the red stays red */
+#artwrap {
+  position: relative;
+}
+
+#artdisclosure {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  color: red;
+  text-shadow: 0 0 4px #000, 0 0 2px #000; /* legibility over the art */
+  font-size: 0.95em;
+  text-align: right;
+  text-wrap: balance; /* no orphaned last word when it wraps */
 }
 
 footer {

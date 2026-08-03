@@ -176,6 +176,48 @@ async function main() {
     }
   }
 
+  // --------------------------------------------------------------------------
+  // Qual U5: The AI-art disclosure (dreev's exact copy) rides the image's
+  // bottom-right corner in bright red -- outside the img's green-wash
+  // filter, so the red stays red.
+  // Replicata: inspect the disclosure span.
+  // Expectata: exact copy, absolute-positioned in a wrap that holds the
+  // image, pure red ink.
+  {
+    const r = await evl(`(() => {
+      const d = document.getElementById('artdisclosure')
+      const s = getComputedStyle(d)
+      return { text: d.textContent, pos: s.position, color: s.color,
+               withimg: d.parentElement.querySelector('img') !== null }
+    })()`)
+    assert.equal(r.text,
+      'Disclosure: This image (but none of the surrounding words) is AI slop')
+    assert.equal(r.pos, 'absolute')
+    assert.equal(r.color, 'rgb(255, 0, 0)')
+    assert.ok(r.withimg)
+  }
+
+  // --------------------------------------------------------------------------
+  // Qual U6: The cursor blinks 3 times at page load, then holds steady --
+  // and blinks forever only while the table waits on YOU (the waiting
+  // class widens the same animation's iteration count, so the transitions
+  // never restart it).
+  // Replicata: read the ::after animation with and without body.waiting.
+  // Expectata: iteration count 3 at rest, infinite while waiting.
+  {
+    const r = await evl(`(() => {
+      const h = document.querySelector('h1')
+      const count = () =>
+        getComputedStyle(h, '::after').animationIterationCount
+      const base = count()
+      document.body.classList.add('waiting')
+      const waiting = count()
+      document.body.classList.remove('waiting')
+      return { base, waiting }
+    })()`)
+    assert.deepEqual(r, { base: '3', waiting: 'infinite' })
+  }
+
   chrome.kill()
   srv.close()
   console.log('all ui quals green')
