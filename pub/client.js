@@ -67,8 +67,32 @@ function decode(el) {
 }
 
 // the name survives refreshes: prefilled from the last successful join
-joinform.elements['name'].value =
-  localStorage.getItem('molecall-name') ?? ''
+const nameField = joinform.elements['name']
+nameField.value = localStorage.getItem('molecall-name') ?? ''
+
+// Live validation, tauction-style: JOIN grays until the field holds a
+// usable name (no maxlength -- you can type past the 20-character cap,
+// but the excess characters burn red and JOIN stays gray; the server's
+// longname assert is the backstop). The field's glyphs render in the
+// namemirror behind the transparent input, split so exactly the
+// characters beyond the trimmed 20 wear the red.
+const namemirror = document.getElementById('namemirror')
+function validate() {
+  const raw = nameField.value
+  const name = raw.trim()
+  joinbtn.disabled = name === '' || name.length > 20
+  const lead = raw.length - raw.trimStart().length
+  const cut = name.length > 20 ? lead + 20 : raw.length
+  namemirror.replaceChildren(
+    document.createTextNode(raw.slice(0, cut)),
+    Object.assign(document.createElement('span'),
+                  { className: 'over', textContent: raw.slice(cut) }))
+  namemirror.scrollLeft = nameField.scrollLeft
+}
+nameField.addEventListener('input', validate)
+nameField.addEventListener('scroll',
+  () => { namemirror.scrollLeft = nameField.scrollLeft })
+validate() // the prefilled name counts too
 
 async function getjson(path) {
   const resp = await fetch(path)
@@ -161,7 +185,7 @@ async function sync() {
   starthdr.hidden   = !startable
   startbtn.hidden   = !startable
   startbtn.disabled = false // clears the transient double-tap guard
-  joinbtn.disabled  = false // ditto
+  validate() // ditto for JOIN, whose gray also tracks the name field
   armed = mine !== null && mine.ready
   revealbtn.textContent = armed ? jkCopy : REVEALLABEL
   revealbtn.disabled = false // clears the transient double-tap guard
@@ -201,9 +225,9 @@ setInterval(sync, 2000)
 
 joinform.onsubmit = async function(e) {
   e.preventDefault() // stop form submission from refreshing the page
-  const name = joinform.elements['name'].value.trim()
+  const name = nameField.value.trim()
   if (name === '') {
-    alert(typedNothing)
+    alert(typedNothing) // a grerror: the gray JOIN should make this unreachable
     return
   }
   joinbtn.disabled = true // instantly, so a double-tap can't double-join

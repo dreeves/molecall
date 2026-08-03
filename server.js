@@ -143,7 +143,7 @@ app.post('/join', (req, resp) => {
   assert(gam === 0, 'gameinprogress')
   assert(typeof name === 'string' && name.length > 0, 'badname')
   assert(name === name.trim(), 'paddedname')
-  assert(name.length <= 40, 'longname')
+  assert(name.length <= 20, 'longname')
   assert(!lobby.some(p => p.name === name), 'nametaken', { name })
   assert(!lobby.some(p => p.device === device), 'alreadyjoined')
   assert(lobby.length < 12, 'lobbyfull')

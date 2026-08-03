@@ -184,6 +184,46 @@ input:focus {
   box-shadow: 0 0 10px rgba(51, 255, 51, 0.35);
 }
 
+/* The name field's glyphs actually render in #namemirror behind the
+   input (whose own text is transparent, caret excepted), so the
+   characters past the 20 cap can burn red individually. The mirror
+   copies the input's font, padding, and border box exactly -- same
+   monospace face -- so its glyphs sit precisely under the caret. */
+#namewrap {
+  position: relative;
+  margin-bottom: 10px;
+  background: rgba(0, 0, 0, 0.5); /* the input's dark wash, moved BELOW
+                                     the mirror so it can't dim the text */
+}
+
+#namewrap input {
+  position: relative; /* stacked above the mirror */
+  margin-bottom: 0;
+  color: transparent;
+  text-shadow: none; /* a shadow would ghost over the mirror's glyphs */
+  background: transparent; /* anything translucent above the mirror
+                              washes out every typed glyph */
+}
+
+#namemirror {
+  position: absolute;
+  inset: 0;
+  padding: 8px;
+  border: 2px solid transparent;
+  /* no line-height override: the input's font:inherit takes the page's
+     1.4, and the mirror must inherit the very same */
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--phos);
+  text-shadow: var(--glow);
+}
+
+#namemirror .over {
+  color: var(--alarm);
+  text-shadow: 0 0 6px rgba(255, 85, 51, 0.4);
+}
+
 .button, button {
   font: inherit;
   text-transform: uppercase;

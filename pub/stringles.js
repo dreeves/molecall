@@ -1,73 +1,47 @@
-// All UI/microcopy that client.js generates, one constant per string, so
-// every generated word the user can read lives in this one human-owned
-// file (a la tauction's stringles.js). Parameterized copy is an arrow
-// function. See also static copy in index.html: the join placeholder and
-// button labels, the missed-it card, the instructions.
+// All UI/microcopy that client.js generates
+// See also static copy in index.html
+// Errors have numbers if we don't expect the user to ever see them.
+// https://blog.beeminder.com/grerrors
 //
 // The server sends no user-visible English: it refuses in CODES
 // ({ code, ...args }; see the asserts in server.js) and the refusalCopy
 // table at the bottom turns them into copy. The quals assert codes, never
 // copy, so edits here never break them.
 
-// The empty-name objection, client-side before the wire (dreev's copy)
+// Somehow you joined with the empty string as your name?
 const typedNothing = 'ERROR1002: type your name first'
-
-// The row status while a player awaits the others' presses (dreev's copy)
+// The row status while a player waits for others to reveal
 const readyCopy = 'ready to reveal'
-
-// The reveal button's pressed side (dreev's copy); its ready side is
-// static copy on the button in index.html
+// Toggle the role-reveal button back, if you pressed it by accident
 const jkCopy = 'j/k not ready to reveal'
-
-// The force-reveal confirm (dreev's copy)
+// The force-reveal confirmation
 const forceConfirm = 'This kills the current game. Are you sure?'
-
 // The readout's blank value: the game hasn't dealt you anything yet
 const blankMark = '—'
 
 // The fallback for refusals bearing no code -- network burps, true bugs
-// (dreev's copy)
-const fallbackRefusal = "Race condition. Exciting! You shouldn't normally see this but maybe you clicked JOIN a split second too late and the game had already started without you? Womp womp. Or two people just tried to remove the same player at the same time. If neither of those apply, please tell dreev."
+const fallbackRefusal = 
+"Race condition. Exciting! You shouldn't normally see this but maybe you clicked JOIN a split second too late and the game had already started without you? Womp womp. If that's not what happened, please tell dreev."
 
 // The refusal table: server code -> copy, every entry an arrow function
 // over the refusal object (args like r.name ride along with the code).
-// TODO: each entry is Latin awaiting dreev's English; the comment above
-// each recaps what the refusal means.
 const refusalCopy = {
-  // the request came with no device uuid (impossible from a real browser)
-  nodevice:        (r) => 'Machina ignota!',
-  // tried to join while a game is running
-  gameinprogress:  (r) => 'Ludus iam geritur!',
-  // the name was empty or not text at all
-  badname:         (r) => 'Nomen vacuum!',
-  // the name had leading/trailing whitespace
-  paddedname:      (r) => 'Nomen spatiis inquinatum!',
-  // the name was over 40 characters
-  longname:        (r) => 'Nomen nimis longum!',
-  // someone already joined under that name
-  nametaken:       (r) => `Nomen "${r.name}" iam occupatum est!`,
-  // this device is already in the lobby (a second tab, say)
-  alreadyjoined:   (r) => 'Iam adiunctus es!',
-  // the lobby is at its 12-player cap
-  lobbyfull:       (r) => 'Plenum est: XII maximum!',
-  // pruning is only possible before the game starts
-  lobbyfrozen:     (r) => 'Ludo incepto nemo removetur!',
-  // that lobby row is already gone (someone else pruned it first)
-  norow:           (r) => 'Iam remotus est!',
-  // only players dealt into the game can press or unpress role-reveal
-  notdealt:        (r) => 'Non ludis!',
-  // pressed role-reveal twice
-  alreadyready:    (r) => 'Iam paratus es!',
-  // the reveal already happened; no taking the press back now
-  toolate:         (r) => 'Serum est: partes iam patefactae!',
-  // no press of yours to take back
-  nopress:         (r) => 'Nihil retrahendum!',
-  // no game underway to force-reveal
-  nogame:          (r) => 'Nullus ludus geritur!',
-  // the roles are already revealed
-  alreadyrevealed: (r) => 'Iam patefactum est!',
-  // only joined players can start the game
-  notjoined:       (r) => 'Primum te adiunge!',
-  // the game already started; the next one starts fresh after the reveal
-  onedeal:         (r) => 'Ludus iam incepit!',
+nametaken:       (r) => `The name "${r.name}" is already taken`,
+lobbyfull:       (r) => `This game has reached its 12-player cap`,
+nodevice:        (r) => `ERROR738: Mystery machine! No UUID? Are you using a real browser?`,
+gameinprogress:  (r) => `ERROR739: Tried to join while a game is running?`,
+badname:         (r) => `ERROR740: Name "${r.name}" is invalid`,
+paddedname:      (r) => `ERROR741: Name has leading/trailing whitespace`,
+longname:        (r) => `ERROR742: Name too long`,
+alreadyjoined:   (r) => `ERROR743: Are you trying to play this in 2 tabs?`,
+lobbyfrozen:     (r) => `ERROR744: No removing people once the game's started`,
+norow:           (r) => `ERROR745: Race condition! Two people tried to remove the same player at the same time`,
+notdealt:        (r) => `ERROR746: You're somehow pressing role-reveal without being in this game?`,
+alreadyready:    (r) => `ERROR747: You somehow pressed role-reveal twice?`,
+toolate:         (r) => `ERROR748: You tried to take back your role-reveal but it's too late`,
+nopress:         (r) => `ERROR749: You tried to take back a role-reveal that never happened?`,
+nogame:          (r) => `ERROR750: You tried to force-reveal but there's no current game`,
+alreadyrevealed: (r) => `ERROR751: The roles are already revealed`,
+notjoined:       (r) => `ERROR752: You're trying to start a game you're not in?`,
+onedeal:         (r) => `ERROR753: The game has already started?`,
 }

@@ -52,9 +52,12 @@
 <div id="lobby"></div>
 <p id="missed">Game in progress and you missed it!</p>
 <form id="joinform" autocomplete="off">
-<input name="name" type="text" maxlength="40"
+<div id="namewrap">
+<div id="namemirror" aria-hidden="true"></div>
+<input name="name" type="text"
        placeholder="your name"
        aria-labelledby="submit-join">
+</div>
 <button class="button" type="submit"
         id="submit-join">Join</button>
 </form>
@@ -156,7 +159,7 @@ Made by the Soule-Reeves family based on the game Spyfall.
 Originally made around 2016-2018, with updates through 2026.<br>
 <a href="/sourcery.html">sourcery</a>
 <span class="sep">·</span>
-version 2026.08.02-b
+version 2026.08.02-c
 </footer>
 
 </body>

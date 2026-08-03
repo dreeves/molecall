@@ -370,7 +370,7 @@ async function main() {
     assert.equal((await post('/join', { name: '  ', device: 'z' })).status, 500)
     assert.equal((await post('/join', { name: ' pad ', device: 'z' })).status,
                  500)
-    assert.equal((await post('/join', { name: 'x'.repeat(41), device: 'z' }))
+    assert.equal((await post('/join', { name: 'x'.repeat(21), device: 'z' }))
                  .status, 500)
     assert.equal((await post('/join', { name: 42, device: 'z' })).status, 500)
     assert.equal((await post('/join', { name: 'Nemo' })).status, 500)
