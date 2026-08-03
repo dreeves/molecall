@@ -198,24 +198,33 @@ async function main() {
   }
 
   // --------------------------------------------------------------------------
-  // Qual U6: The cursor blinks 3 times at page load, then holds steady --
-  // and blinks forever only while the table waits on YOU (the waiting
-  // class widens the same animation's iteration count, so the transitions
-  // never restart it).
-  // Replicata: read the ::after animation with and without body.waiting.
-  // Expectata: iteration count 3 at rest, infinite while waiting.
+  // Qual U6: The cursor's three blink states: 3 blinks at page load just
+  // for fun, then steady; a normal infinite blink while the ceremony is
+  // underway and you're one of several holdouts (body.waiting); a FAST
+  // infinite blink when the whole table waits on you alone (body.urgent).
+  // All three share the one animation -- the classes only widen the count
+  // or shorten the period -- so state changes never restart the blink.
+  // Replicata: read the ::after animation under each body class.
+  // Expectata: 3@1.1s at rest, infinite@1.1s waiting, infinite@0.35s
+  // urgent.
   {
     const r = await evl(`(() => {
       const h = document.querySelector('h1')
-      const count = () =>
-        getComputedStyle(h, '::after').animationIterationCount
-      const base = count()
+      const pick = () => {
+        const s = getComputedStyle(h, '::after')
+        return s.animationIterationCount + '@' + s.animationDuration
+      }
+      const base = pick()
       document.body.classList.add('waiting')
-      const waiting = count()
+      const waiting = pick()
       document.body.classList.remove('waiting')
-      return { base, waiting }
+      document.body.classList.add('urgent')
+      const urgent = pick()
+      document.body.classList.remove('urgent')
+      return { base, waiting, urgent }
     })()`)
-    assert.deepEqual(r, { base: '3', waiting: 'infinite' })
+    assert.deepEqual(r, { base: '3@1.1s', waiting: 'infinite@1.1s',
+                          urgent: 'infinite@0.35s' })
   }
 
   chrome.kill()

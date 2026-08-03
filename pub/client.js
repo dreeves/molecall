@@ -20,8 +20,10 @@
 // deal, role-reveal! while you're in a live game, and after the reveal
 // just the results, until a reload or the next cohort's joins. Every
 // visibility is one boolean of server state; there are no modes.
-// The h1's block cursor blinks only when everyone's waiting on YOU: you're
-// the one player at the table who hasn't pressed role-reveal yet.
+// The h1's block cursor: 3 blinks at page load for fun, a normal blink
+// while the reveal ceremony is underway and you're one of several
+// holdouts, and a fast blink when you're the last holdout -- everyone's
+// waiting on YOU.
 
 const dashboard = document.getElementById('dashboard')
 const lobbyEl   = document.getElementById('lobby')
@@ -189,11 +191,15 @@ async function sync() {
   armed = mine !== null && mine.ready
   revealbtn.textContent = armed ? jkCopy : REVEALLABEL
   revealbtn.disabled = false // clears the transient double-tap guard
-  // the h1 cursor blinks only when the whole table waits on YOU: everyone
-  // else at the table has pressed role-reveal and you haven't
+  // the h1 cursor's blink states: once the ceremony has any press in,
+  // every holdout gets the normal blink (you're one of several being
+  // waited on) and the LAST holdout gets the fast one (the whole table
+  // waits on YOU). The 3-blink page-load flourish lives in style.css.
   const holdouts = state.lobby.filter(p => !p.ready)
+  const owing = live && mine !== null && !mine.ready
   document.body.classList.toggle('waiting',
-    live && mine !== null && !mine.ready && holdouts.length === 1)
+    owing && holdouts.length < state.lobby.length && holdouts.length > 1)
+  document.body.classList.toggle('urgent', owing && holdouts.length === 1)
   // the secret readout: blank em-dashes until you're dealt in (the
   // location starts blank!), your dealt role once the game is on, and in
   // the finale the mole finally gets the real location
