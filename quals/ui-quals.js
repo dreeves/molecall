@@ -428,6 +428,38 @@ async function main() {
       'input[name="contexts"]')].every(x => x.disabled)`), true)
   }
 
+  // --------------------------------------------------------------------------
+  // Qual U12: The abort attribution. A force-reveal (players only now)
+  // stamps "Game aborted by $NAME:" (dreev's copy) right above the
+  // roster in the finale.
+  // Replicata: continuing U11's live solo game as Claimant: inspect the
+  // banner and the force link, then override confirm and click the link.
+  // Expectata: the banner sits immediately above the roster and hides
+  // while the game is live; the link is hot for this dealt player; after
+  // the click the banner shows the exact copy with the aborter's name.
+  {
+    const before = await evl(`(() => ({
+      hidden: document.getElementById('abortbanner').hidden,
+      aboveroster: document.getElementById('abortbanner')
+        .nextElementSibling === document.getElementById('lobby'),
+      hot: !document.getElementById('forcereveal').classList
+        .contains('moot'),
+    }))()`)
+    assert.deepEqual(before, { hidden: true, aboveroster: true, hot: true })
+
+    await evl(`(() => {
+      window.confirm = () => true
+      document.getElementById('forcereveal').click()
+    })()`)
+    await new Promise((r) => setTimeout(r, 500)) // force POST + sync
+    const after = await evl(`(() => ({
+      hidden: document.getElementById('abortbanner').hidden,
+      text: document.getElementById('abortbanner').textContent,
+    }))()`)
+    assert.deepEqual(after, { hidden: false,
+                              text: 'Game aborted by Claimant:' })
+  }
+
   chrome.kill()
   srv.close()
   console.log('all ui quals green')

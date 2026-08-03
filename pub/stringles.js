@@ -14,6 +14,9 @@ const readyCopy = 'ready to reveal'
 const jkCopy = `j/k not ready to reveal`
 // The force-reveal confirmation
 const forceConfirm = `This kills the current game. Are you sure?`
+// The abort attribution above the finale roster (dreev's copy; the
+// aborter is necessarily a player of the game they aborted)
+const abortCopy = (name) => `Game aborted by ${name}:`
 const blankMark = '――' // eg, "location: --, role: --" etc
 
 const typedNothing = `ERROR1002: You managed to submit a blank name?`
@@ -21,16 +24,16 @@ const typedNoSlug = `ERROR1003: You managed to submit a blank slug?`
 
 // The fallback for refusals bearing no code -- network burps, true bugs
 const fallbackRefusal = 
-"Race condition. Exciting! You shouldn't normally see this but maybe you clicked JOIN a split second too late and the game had already started without you? Womp womp. If that's not what happened, please tell dreev."
+`ERROR756: Some kind of race condition? No idea why you're seeing this, please tell dreev.`
 
 // The refusal table: server code -> copy, every entry an arrow function
 // over the refusal object (args like r.name ride along with the code).
 const refusalCopy = {
+gameinprogress:  (r) => `You clicked Join a split-second too late and the game had already started without you. Womp womp.`,
 nametaken:       (r) => `The name "${r.name}" is already taken`,
 lobbyfull:       (r) => `This game has reached its 12-player cap`,
 contextsfrozen:  (r) => `Oops, game started, too late to change that checkbox`,
 nodevice:        (r) => `ERROR738: Mystery machine! No UUID? Are you using a real browser?`,
-gameinprogress:  (r) => `ERROR739: Tried to join while a game is running?`,
 badname:         (r) => `ERROR740: Name "${r.name}" is invalid`,
 paddedname:      (r) => `ERROR741: Name has leading/trailing whitespace`,
 longname:        (r) => `ERROR742: Name too long`,

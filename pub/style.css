@@ -348,6 +348,13 @@ li::marker {
   text-shadow: 0 0 8px rgba(255, 176, 0, 0.5);
 }
 
+/* the abort attribution above the finale roster: alarm ink, the color
+   of destructive things */
+#abortbanner {
+  color: var(--alarm);
+  text-shadow: 0 0 6px rgba(255, 85, 51, 0.4);
+}
+
 /* the per-row x for pruning the lobby (44px touch target); the background /
    box-shadow / border resets fend off the global button styles above */
 .x {

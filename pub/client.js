@@ -27,6 +27,7 @@
 // waiting on YOU.
 
 const dashboard = document.getElementById('dashboard')
+const abortEl   = document.getElementById('abortbanner')
 const lobbyEl   = document.getElementById('lobby')
 const rolebox   = document.getElementById('rolebox')
 const missed    = document.getElementById('missed')
@@ -213,12 +214,15 @@ async function sync() {
   rolebox.hidden    = lockedout
   // once dealt, the lobby IS the deal, so joined + live means you're in it
   revealbtn.hidden  = !(live && mine !== null)
-  // the force-reveal link is hot for ANYONE whenever a game is live --
-  // it's the break-glass for a table whose players wandered off, so the
-  // people left in the room (not dealt in, by definition, in the worst
-  // case) must be able to pull it. It's woven into the instructions
-  // prose, so outside live games it grays inert rather than hiding.
-  forcelink.classList.toggle('moot', !live)
+  // the force-reveal link is hot only for a player of the live game --
+  // outsiders can't abort a table they're not at (an abandoned world
+  // just gets left for dead; the next cohort plays at another slug).
+  // It's woven into the instructions prose, so it grays inert rather
+  // than hiding.
+  forcelink.classList.toggle('moot', !(live && mine !== null))
+  // the abort attribution rides right above the roster in the finale
+  abortEl.hidden = state.aborter === null
+  abortEl.textContent = state.aborter === null ? '' : abortCopy(state.aborter)
   starthdr.hidden   = !startable
   startbtn.hidden   = !startable
   startbtn.disabled = false // clears the transient double-tap guard

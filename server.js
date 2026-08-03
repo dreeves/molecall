@@ -50,6 +50,7 @@ function blankworld() {
     dealt: [],  // frozen copy of the lobby rows at the moment of the deal
     readyset: new Set(),  // seats that pressed role-reveal for this deal
     collected: new Set(), // devices that already got their one finale look
+    aborter: null, // the dealt name that force-revealed this game, if any
   }
 }
 
@@ -64,7 +65,8 @@ function worldof(slug) {
 }
 
 // What a fresh server says; also the post-finale illusion (see /api/state)
-const VIRGIN = { g: 0, lobby: [], you: null, revealed: false, role: null }
+const VIRGIN = { g: 0, lobby: [], you: null, revealed: false, role: null,
+                 aborter: null }
 
 // Throw the spent world away: back to the fresh-deploy state, no history.
 // (ridseq keeps counting; rids are never reused.)
@@ -173,6 +175,7 @@ app.get('/api/state', (req, resp) => {
               }),
               you: i === -1 ? null : i+1,
               revealed: revealed(w),
+              aborter: w.aborter,
               role: yourseat === null ? null : roleof(w, yourseat) })
 })
 
@@ -265,22 +268,27 @@ app.post('/api/unreveal', (req, resp) => {
   resp.json(null)
 })
 
-// POST from ANY device to end the game NOW: every outstanding press counts
-// as pressed, so the finale goes out with everyone's role exposed, the
-// wanderer's included. The break-glass move for when someone -- or
-// everyone -- wanders off mid-game: whoever remains in the room, dealt in
-// or not, must be able to clear the table, else one wanderer bricks the
-// world for eternity. A spoiler if pressed prematurely (the instructions
-// say as much); the confirm dialog and the honor system are the only
-// guards, same as everything else here.
+// POST from a dealt-in device to end the game NOW: every outstanding
+// press counts as pressed, so the finale goes out with everyone's role
+// exposed, the wanderer's included -- and the aborter's name stamped on
+// it. Players only: outsiders can't abort a table they're not at. (The
+// old public break-glass is repealed: with one world per slug, a fully
+// abandoned game bricks nothing anyone needs -- the next cohort just
+// plays at another slug, which the missed card itself offers.) A spoiler
+// if pressed prematurely (the instructions say as much); the confirm
+// dialog and the honor system are the only guards, same as everything
+// else here.
 app.post('/api/forcereveal', (req, resp) => {
   const { device, slug } = req.body
   checkdevice(device)
   const w = worldof(slug)
   assert(w.gam > 0, 'nogame')
+  const seat = seatof(w, device)
+  assert(seat !== null, 'notdealt')
   assert(!revealed(w), 'alreadyrevealed')
+  w.aborter = w.dealt[seat-1].name
   w.readyset = new Set(w.dealt.map(p => seatof(w, p.device)))
-  console.log(`[${slug}] game ${w.gam}: FORCE-REVEAL`)
+  console.log(`[${slug}] game ${w.gam}: FORCE-REVEAL by ${w.aborter}`)
   resp.json(null)
 })
 
