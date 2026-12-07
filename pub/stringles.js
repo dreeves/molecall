@@ -1,12 +1,14 @@
-// All UI/microcopy that client.js generates
+// All the dynamic UI/microcopy that client.js generates
 // See also static copy in index.html
 // Errors have numbers if we don't expect the user to ever see them.
 // https://blog.beeminder.com/grerrors
+// They're like bridges to cross when come to. If they ever happen in the wild,
+// we can think harder about what they should say.
 //
-// The server sends no user-visible English: it refuses in CODES
-// ({ code, ...args }; see the asserts in server.js) and the refusalCopy
-// table at the bottom turns them into copy. The quals assert codes, never
-// copy, so edits here never break them.
+// The server never sends user-visible English. It sends symbols like 
+// `nametaken` or `lobbyfull` that get mapped to actual copy here.
+// Quals only assert those codes so we can edit any copy here without breaking
+// them. See also the asserts in server.js.
 
 // The row status line while a player waits for others to reveal
 const readyCopy = 'ready to reveal'
@@ -25,14 +27,12 @@ const mysteryDevice = 'mystery device'
 const blankMark = '――' // eg, "location: --, role: --" etc
 
 const typedNothing = `ERROR1002: You managed to submit a blank name?`
-const typedNoSlug = `ERROR1003: You managed to submit a blank slug?`
+const typedNoSlug  = `ERROR1003: You managed to submit a blank slug?`
 
-// The fallback for refusals bearing no code -- network burps, true bugs
 const fallbackRefusal = 
 `ERROR756: Some kind of race condition? No idea why you're seeing this, please tell dreev.`
 
-// The refusal table: server code -> copy, every entry an arrow function
-// over the refusal object (args like r.name ride along with the code).
+// Errorcopy where we pass in the refusal object
 const refusalCopy = {
 gameinprogress:  (r) => `You clicked Join a split-second too late and the game had already started without you. Womp womp.`,
 nametaken:       (r) => `The name "${r.name}" is already taken`,
@@ -55,8 +55,5 @@ notjoined:       (r) => `ERROR752: You're trying to start a game you're not in?`
 onedeal:         (r) => `ERROR753: The game has already started?`,
 badcontexts:     (r) => `ERROR754: Unknown context checkbox?`,
 badslug:         (r) => `ERROR755: Invalid URL slug "${r.slug}"`,
-// TODO: refusal copy for a force-reveal whose device blurb (the
-// self-description stamped on the finale when the forcer isn't in the
-// game) is missing or malformed
-badblurb:        (r) => `ERROR757: Descriptio machinae deest aut vitiosa est`,
+badblurb:        (r) => `ERROR757: Your device blurb is invalid somehow`,
 }
